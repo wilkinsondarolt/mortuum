@@ -401,11 +401,8 @@ func _draw_hud() -> void:
 	var si = _placed("Score 1")
 	if score and si:
 		_digits(score.score.digits, game.score, si.x, si.y)
-	# level 1 has the original's "F1 for Help" up there; the other levels get the remake's label
-	var f1 = _text_named("F1 for Help")
+	var f1 = _text_named("F1 for Help")     # only level 1 has it
 	if f1: _knp_text(f1[0], f1[1], 0)
-	else: _label("Level %d" % game.level, 747, 16, 14, Color("#ffe000"), HORIZONTAL_ALIGNMENT_CENTER, true)
-	_label("%d slain" % game.kills, 747, 283, 12, Color("#c0c0c0"), HORIZONTAL_ALIGNMENT_CENTER)
 
 
 # The game-over frame as the original lays it out: its own texts, digit counters and stars.
