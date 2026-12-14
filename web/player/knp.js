@@ -260,8 +260,10 @@ export class Runtime {
     this.keysDown = new Set();
     this.keysPressed = new Set();
     this.mouse = { x: 0, y: 0, clicked: 0, down: 0 };
-    this.score = 0;
-    this.lives = 3;
+    // four players, each with a score and lives; Mortuum keeps the level number and
+    // other state in the spare players
+    this.scores = [0, 0, 0, 0];
+    this.livesOf = [3, 3, 3, 3];
     this.controlsIgnored = false;
     this.paused = false;
     this.pendingFrame = null;
@@ -632,7 +634,7 @@ export class Runtime {
         }
         return res(false);
       case -7:
-        if (n === -3) return res(compare(P[0].comparison, this.lives, this.expr(P[0].expr, sel)));
+        if (n === -3) return res(compare(P[0].comparison, this.livesOf[c.oi & 3], this.expr(P[0].expr, sel)));
         return res(false);
       case 7:
         if (n === -1) {
@@ -724,7 +726,7 @@ export class Runtime {
     switch (t.obj_type) {
       case -4: return this.timer;
       case -6: return t.num === 0 ? this.mouse.x : this.mouse.y;
-      case -7: return t.num === 0 ? this.score : this.lives;
+      case -7: return t.num === 0 ? this.scores[t.oi & 3] : this.livesOf[t.oi & 3];
     }
     let o = self && self.oi === t.oi ? self : null;
     if (!o) { const l = this.pick(sel, t.oi); o = l[0]; }
@@ -772,15 +774,16 @@ export class Runtime {
       case -5: if (a.num === 0) this.createAction(P[0], sel); return;
       case -7: {
         const v = () => this.expr(P[0].expr, sel);
+        const p = a.oi & 3;
         switch (a.num) {
-          case 0: this.score = v(); break;
-          case 1: this.lives = v(); break;
-          case 2: this.controlsIgnored = true; break;
-          case 3: this.controlsIgnored = false; break;
-          case 4: this.score += v(); break;
-          case 5: this.lives += v(); break;
-          case 6: this.score -= v(); break;
-          case 7: this.lives -= v(); break;
+          case 0: this.scores[p] = v(); break;
+          case 1: this.livesOf[p] = v(); break;
+          case 2: if (p === 0) this.controlsIgnored = true; break;
+          case 3: if (p === 0) this.controlsIgnored = false; break;
+          case 4: this.scores[p] += v(); break;
+          case 5: this.livesOf[p] += v(); break;
+          case 6: this.scores[p] -= v(); break;
+          case 7: this.livesOf[p] -= v(); break;
         }
         return;
       }
@@ -932,7 +935,7 @@ export class Runtime {
   }
 
   drawScore(ctx, o) {
-    this.drawDigits(ctx, String(this.score), o.def.score.digits, o.x, o.y);
+    this.drawDigits(ctx, String(this.scores[Math.max(0, o.def.score.player - 1) & 3]), o.def.score.digits, o.x, o.y);
   }
 
   drawDigits(ctx, s, digits, x, y) {
