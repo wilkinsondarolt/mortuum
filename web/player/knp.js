@@ -327,6 +327,7 @@ export class Runtime {
 
   create(def, x, y) {
     const o = new Instance(this, def, x, y, this.order++);
+    o.bornLoop = this.loop;
     this.instances.push(o);
     return o;
   }
@@ -525,8 +526,12 @@ export class Runtime {
     return false;
   }
 
+  // As in Klik & Play, an object made by this loop's events cannot collide until it has moved and
+  // been drawn once. Mortuum depends on it: a 'sword hit' made when the blade touches a crossbowman
+  // or a magician must live one loop, so the events that add up the blow's damage see it.
   collide(a, b) {
     if (a === b || a.dead || b.dead) return false;
+    if (a.bornLoop === this.loop || b.bornLoop === this.loop) return false;
     const A = a.bbox(), B = b.bbox();
     if (!A || !B) return false;
     const x0 = Math.max(A.x1, B.x1), y0 = Math.max(A.y1, B.y1);
