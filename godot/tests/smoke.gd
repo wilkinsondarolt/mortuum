@@ -19,6 +19,7 @@ func _init() -> void:
 	_hourglass()
 	_gateway_exit()
 	_game_over_stars()
+	_run_while_dying()
 	print("all passed" if failed == 0 else "%d failed" % failed)
 	quit(1 if failed else 0)
 
@@ -239,3 +240,19 @@ func _game_over_stars() -> void:
 		if stars[i].x < 0 or stars[i].x > 800 or stars[i].y < 0 or stars[i].y > 600: inside = false
 	check(stars.size() == 87 and moved == stars.size() and inside and flourish == 1 and g.count("Active object 3") == 0,
 		"the game-over stars drift and wrap, the flourish plays once")
+
+
+# A full life meter starts the death throes, but you keep control until the body bursts.
+func _run_while_dying() -> void:
+	var g := level(1)
+	clear_enemies(g)
+	step(g, [], 50 * 18)      # past the summoning weakness
+	g.life = 6
+	step(g, [], 1)
+	var dying := g.dying > 0
+	var b := g.body
+	var at := Vector2(b.x, b.y)
+	step(g, ["ArrowUp", "ArrowLeft"], 100)
+	var moved := Vector2(b.x, b.y).distance_to(at)
+	step(g, [], 50 * 6)
+	check(dying and moved > 20 and g.body == null, "you can run around while dying (%.0f px), then the body bursts" % moved)

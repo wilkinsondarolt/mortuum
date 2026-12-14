@@ -726,7 +726,7 @@ func _update_intro() -> void:
 func _update_player() -> void:
 	var b := body
 	var mv := b.mv
-	if dying or leaving: return
+	if leaving: return      # dying, you still run around until the body bursts, as in the original
 	var stunned := t < controls_back
 	var up := not stunned and down("ArrowUp")
 	var dn := not stunned and down("ArrowDown")
@@ -793,8 +793,8 @@ func _update_sword() -> void:
 			if hit("Digit%d" % n) and weapon != n:
 				weapon = n; sound("sharpen")
 	# Q swings counter-clockwise, E clockwise; holding the key builds momentum.
-	var q := down("KeyQ") and not dying
-	var e := down("KeyE") and not dying
+	var q := down("KeyQ")
+	var e := down("KeyE")
 	if hit("KeyQ") and swing < 9:
 		swing_speed = 1; swing += 1
 	if hit("KeyE") and swing > -9:
