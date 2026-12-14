@@ -14,6 +14,7 @@ func _init() -> void:
 	_crossbowmen_bleed()
 	_replays()
 	_title_menu()
+	_nothing_stays_in_walls()
 	print("all passed" if failed == 0 else "%d failed" % failed)
 	quit(1 if failed else 0)
 
@@ -139,3 +140,26 @@ func _title_menu() -> void:
 	g.title_click(500, 570)
 	check(more_ignored and story and pages.slice(0, 13) == range(2, 15) and pages[13] == 2 and g.title_page == 1,
 		"HELP shows the story, More... pages through 3-14 and wraps, CONTROLS goes back")
+
+
+# Let the AI play a minute of each level: no one may stay in a wall for a whole second.
+func _nothing_stays_in_walls() -> void:
+	var w = JSON.parse_string(FileAccess.get_file_as_string("res://ai/best.json")).weights if FileAccess.file_exists("res://ai/best.json") else []
+	var brain := Brain.new(w)
+	var stuck := []
+	for lvl in range(1, 11):
+		var g := level(lvl, lvl)
+		var keys := {}
+		var inside := {}
+		for tick in 50 * 60:
+			if g.scene != "level" or g.level != lvl: break
+			if g.body: brain.drive(g, keys)
+			Brain.apply_keys(g, keys)
+			g.update()
+			for e in g.ents:
+				if e.dead or not (e.kind in ["spearman", "crossbowman", "magician", "body"]): continue
+				if g.wall_overlap(e) == 0:
+					inside.erase(e); continue
+				inside[e] = inside.get(e, 0) + 1
+				if inside[e] == 50: stuck.append("%s on level %d" % [e.kind, lvl])
+	check(stuck.is_empty(), "nothing stays in a wall for a second (%s)" % (", ".join(stuck) if stuck else "none did"))

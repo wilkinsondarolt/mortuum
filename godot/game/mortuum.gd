@@ -381,6 +381,25 @@ func wall_overlap(s: Ent) -> int:
 	return n
 
 
+# If the thing is in a wall (a turn or a new animation frame can swap in a bigger mask, a push
+# can shove it in), move it to the nearest clear spot within `reach` pixels, or failing that
+# to the spot that overlaps least, so it works its way out instead of bouncing in place forever.
+func unstick(s: Ent, reach := 16) -> void:
+	var worst := wall_overlap(s)
+	if worst == 0: return
+	var ox := s.x
+	var oy := s.y
+	var best := Vector2(ox, oy)
+	for r in range(1, reach + 1):
+		for d in range(0, 32, 2):
+			s.x = ox + COS[d] * r; s.y = oy + SIN[d] * r
+			var n := wall_overlap(s)
+			if n == 0: return
+			if n < worst:
+				worst = n; best = Vector2(s.x, s.y)
+	s.x = best.x; s.y = best.y
+
+
 func touch(a: Ent, b: Ent) -> bool:
 	if a == null or b == null or a == b or a.dead or b.dead: return false
 	if absf(a.x - b.x) > reach2 or absf(a.y - b.y) > reach2: return false
@@ -606,6 +625,7 @@ func _update_player() -> void:
 		b.x = nx; b.y = ny
 		if now > before or (not was_door and any_door_touches(b)):
 			b.x = ox; b.y = oy; b.speed = 0
+	unstick(b, 6)
 	# turning while swinging adds force to the blow
 	if left and every(80) and turn_power < 10: turn_power += 1
 	if right and every(80) and turn_power > -10: turn_power -= 1
@@ -976,11 +996,13 @@ func _update_enemies() -> void:
 			en.x = ox; en.y = oy
 			bounce(en)
 			b.speed = 0
+		unstick(en)
 	for tp in all("teleporter"):
 		var ox := tp.x
 		var oy := tp.y
 		tp.glide()
 		if hits_wall(tp): bounce(tp, ox, oy)
+		unstick(tp)
 		if every(2000): tp.charge -= rand(4)
 		if tp.charge < 1:
 			tp.dead = true
@@ -1159,7 +1181,8 @@ func _update_things() -> void:
 			if hits_wall(s):
 				if name == "blood splat":
 					s.speed = 0; s.x = ox; s.y = oy
-				else: bounce(s, ox, oy)
+				else:
+					bounce(s, ox, oy); unstick(s)
 	for s in all("soul"):
 		if s.finished == 1:
 			s.dead = true; explode(s.x, s.y); continue
