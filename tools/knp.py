@@ -74,7 +74,9 @@ class Image:
         self.data = raw[24:24 + u32(raw, 6)]
 
     def pixels(self):
-        want = self.width * self.height
+        # rows are padded to an even number of pixels
+        stride = self.width + (self.width & 1)
+        want = stride * self.height
         out = bytearray()
         d, i = self.data, 0
         while i < len(d) and len(out) < want:
@@ -89,7 +91,9 @@ class Image:
                 i += 1
         if len(out) < want:
             out += bytes(want - len(out))
-        return bytes(out[:want])
+        if stride == self.width:
+            return bytes(out[:want])
+        return b''.join(out[y * stride:y * stride + self.width] for y in range(self.height))
 
 
 # --- sounds ------------------------------------------------------------------

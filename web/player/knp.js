@@ -735,8 +735,8 @@ export class Runtime {
       case 1: return Math.round(o.y);
       case 3: return Math.round(o.speed);
       case 6: return this.all(t.oi).length;
-      case 7: return o.dir;
-      case 10: return o.values[0];
+      case 7: return o.values[0];
+      case 10: return o.dir;
       case 11: return o.values[1];
       case 12: return o.values[2];
     }
@@ -970,7 +970,7 @@ export class Runtime {
     const lh = Math.round(size * 1.15);
     let ty = fl & 4 ? o.y + (h - lines.length * lh) / 2 : o.y;
     for (const line of lines) {
-      ctx.fillText(line, tx, ty);
+      ctx.fillText(line, tx, ty, w);
       ty += lh;
     }
     ctx.textAlign = 'left';
@@ -980,6 +980,8 @@ export class Runtime {
 function wrap(ctx, text, width) {
   const out = [];
   for (const hard of text.split(/\r?\n/)) {
+    // browser fonts run wider than Windows 3.1 ones: squeeze a line that only just overflows
+    if (ctx.measureText(hard).width <= width * 1.35) { out.push(hard); continue; }
     let line = '';
     for (const word of hard.split(' ')) {
       const test = line ? line + ' ' + word : word;

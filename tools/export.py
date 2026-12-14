@@ -122,7 +122,7 @@ def counter_block(b, atlas, bank_imgs):
     ms = 18 + u16(b, 18)
     c = {'value': struct_i32(b, ms + 2), 'min': struct_i32(b, ms + 6), 'max': struct_i32(b, ms + 10),
          'display': u16(b, ms + 16), 'raw': b[ms:].hex()}
-    if c['display'] == 4:
+    if c['display'] in (1, 4):   # digits 0-9 and minus, or one image per value
         n = u16(b, ms + 20)
         hs = [u16(b, ms + 22 + 2 * i) for i in range(n)]
         for h in hs:
@@ -135,7 +135,9 @@ def counter_block(b, atlas, bank_imgs):
 
 
 def score_block(b, atlas, bank_imgs):
-    ms = 18
+    # +10 and +12 point at two image records (u16 size, player, display, n, handles);
+    # the second holds the digits actually drawn (the first held unrelated sprites in Mortuum)
+    ms = u16(b, 12) if u16(b, 12) else 18
     n = u16(b, ms + 6)
     hs = [u16(b, ms + 8 + 2 * i) for i in range(n)]
     for h in hs:
