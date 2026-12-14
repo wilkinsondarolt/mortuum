@@ -21,6 +21,8 @@ func _init() -> void:
 	_game_over_stars()
 	_run_while_dying()
 	_voices()
+	_death_to_game_over()
+	_level_keys()
 	print("all passed" if failed == 0 else "%d failed" % failed)
 	quit(1 if failed else 0)
 
@@ -295,3 +297,34 @@ func _voices() -> void:
 	var wiz := heard.has("omn") or heard.has("sanctos")
 	check(spear and bow and wiz and heard.has("last word: diehell"),
 		"spearmen, crossbowmen and wizards shout; a wizard dies saying diehell (%s)" % [[spear, bow, wiz]])
+
+
+# After the body bursts, the game ends at the next 13 s mark of the level.
+func _death_to_game_over() -> void:
+	var g := level(1)
+	calm(g)
+	step(g, [], 50 * 18)
+	g.life = 6
+	while g.body != null: step(g, [], 1)
+	var gone := g.t
+	var ended := -1
+	while g.scene == "level" and g.t < gone + 20000:
+		var before := g.t
+		step(g, [], 1)
+		if g.scene == "over": ended = before + Mortuum.TICK
+	var mark := (gone / 13000 + 1) * 13000
+	check(ended == mark, "the game ends at the next 13 s mark after death (died at %.1f s, ended at %.1f s)" % [gone / 1000.0, ended / 1000.0])
+
+
+# On the title, 3 and 5 start at those levels; other digits do nothing.
+func _level_keys() -> void:
+	var ok := true
+	for n in range(0, 10):
+		var g := Mortuum.new(data)
+		g.persist = false
+		g.muted = true
+		g.pressed["Digit%d" % n] = true
+		g.update()
+		var want := n in [3, 5]
+		if want != (g.scene == "level") or (want and g.level != n): ok = false
+	check(ok, "only 3 and 5 start at a later level from the title")

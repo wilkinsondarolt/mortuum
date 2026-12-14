@@ -267,7 +267,7 @@ func _draw_title() -> void:
 		if e.dead: continue
 		var id: String = e.image()
 		if id != "": _image(id, e.x, e.y)
-	_label("High score: " + _commas(game.high_score) + "      ·      keys 1 – 0 start at levels 1 to 10",
+	_label("High score: " + _commas(game.high_score) + "      ·      keys 3 and 5 start at levels 3 and 5",
 		400, 281, 17, Color("#ffd0ff"), HORIZONTAL_ALIGNMENT_CENTER, true)
 	var a := 0.65 + 0.35 * sin(game.t / 300.0)
 	_label("Press SPACE to enter the Mortuum", 400, 254, 24, Color("#ffd040", a), HORIZONTAL_ALIGNMENT_CENTER, true)

@@ -519,11 +519,10 @@ func _update_title() -> void:
 		start_in -= TICK
 		if start_in <= 0:
 			new_game(1); return
-	for n in range(1, 10):
+	# only 3 and 5 jump ahead, to those levels (the original's events 113 and 114)
+	for n in [3, 5]:
 		if hit("Digit%d" % n):
 			sound("foghorn"); new_game(n); return
-	if hit("Digit0"):
-		sound("foghorn"); new_game(10); return
 	_title_logo()
 	_title_cursor()
 	for e in ents:
@@ -1412,7 +1411,9 @@ func _trim(name: String, most: int) -> void:
 
 
 func _update_ending() -> void:
-	if gone and t - gone > 4000: game_over(false)
+	# the original checks every 13 s of the level whether the body is gone (event 659), so the
+	# game ends at the next 13 s mark after the body bursts
+	if gone and every(13000): game_over(false)
 	# the last level has no doors: kill the three wizards and a gateway opens home
 	if level == 10 and not victory and body and t > 5000 and not count("magician") and not count("teleporter"):
 		victory = true
