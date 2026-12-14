@@ -16,6 +16,8 @@ func _init() -> void:
 	_title_menu()
 	_nothing_stays_in_walls()
 	_title_animates()
+	_hourglass()
+	_gateway_exit()
 	print("all passed" if failed == 0 else "%d failed" % failed)
 	quit(1 if failed else 0)
 
@@ -191,3 +193,29 @@ func _title_animates() -> void:
 		and balls == 4 and g.count("fireball") == 0 and burst > 0
 		and skull.dir == Mortuum.dir_to(skull.x, skull.y, 400, 330),
 		"the title animates: logo colours, sparkle, pointer trail, fireballs, skulls")
+
+
+# The hourglass shows up every 10 s, fuller each time, and goes at the next 3 s mark; at 30 s
+# both timers fire together and it does not show at all, as in the original.
+func _hourglass() -> void:
+	var g := level(1)
+	clear_enemies(g)
+	var seen := []
+	while g.t < 55000 and g.scene == "level":
+		step(g, [], 1)
+		if g.t % 1000 == 0: seen.append(g.hourglass)
+	check(seen.size() >= 52 and seen.slice(8, 12) == [1, 2, 2, 1] and seen[19] == 2 and seen[20] == 1
+		and seen[29] == 1 and seen.slice(39, 42) == [3, 3, 1],
+		"the hourglass fills and shows briefly every 10 s")
+
+
+# Stepping into an open gate hides the body, and the level changes when the gate has opened.
+func _gateway_exit() -> void:
+	var g := level(1)
+	clear_enemies(g)
+	var gw := g.add("gateway", g.body.x, g.body.y)
+	gw.speed = 0
+	var n := 0
+	while g.level == 1 and n < 1000:
+		step(g, [], 1); n += 1
+	check(g.level == 2 and n < 300, "entering an opening gate leads to the next level when it has opened (%d ticks)" % n)

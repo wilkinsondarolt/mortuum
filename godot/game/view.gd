@@ -319,11 +319,28 @@ func _draw_level() -> void:
 		var big := 40 if text.length() > 12 else 30
 		var x := 746 if text in ["MIGHT", "SHIELD", "HAMMER"] else 347
 		_label(text, x, 230 if text.length() > 7 else 256, big if text.length() > 7 else 22, Color("#ffe000"), HORIZONTAL_ALIGNMENT_CENTER, true)
+	if game.leaving: _draw_gateway_banner()
 	if game.intro < 0 and game.t > 1000: _label("Enter: skip", 347, 580, 12, Color("#777"), HORIZONTAL_ALIGNMENT_CENTER)
 	if game.paused:
 		draw_rect(Rect2(0, 0, 800, 600), Color(0, 0, 0, 0.55))
 		_label("PAUSED", 400, 270, 40, Color("#ffe000"), HORIZONTAL_ALIGNMENT_CENTER, true)
 		_label("P / Esc to resume", 400, 320, 16, Color("#ccc"), HORIZONTAL_ALIGNMENT_CENTER)
+
+
+# "ENTERING GATEWAY...": the level's two text objects, a navy shadow and the red face on it,
+# moved where the original's event 568 puts them.
+func _draw_gateway_banner() -> void:
+	var fr := data.frame(game.frame_index)
+	var spots := [Vector2(77, 198), Vector2(83, 190)]
+	var n := 0
+	for inst in fr.instances:
+		var def = fr.objects[int(inst.def)]
+		if def == null or def.type != "text" or not String(def.name).begins_with("ENTERING"): continue
+		if n >= spots.size(): break
+		var at: Dictionary = inst.duplicate()
+		at.x = spots[n].x; at.y = spots[n].y
+		_knp_text(def, at, 0)
+		n += 1
 
 
 func _placed(name: String) -> Variant:
@@ -358,6 +375,7 @@ func _draw_hud() -> void:
 		var inst = _placed(name)
 		var id := _counter_image(name, value)
 		if inst != null and id != "": _image(id, inst.x, inst.y)
+	counter.call("hourglass", game.hourglass)
 	counter.call("pentagram", 1 + game.soul / 10)
 	counter.call("muscle counter", game.muscle)
 	counter.call("shield", game.shield)

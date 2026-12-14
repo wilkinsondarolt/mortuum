@@ -113,6 +113,7 @@ var intro := -100                   # counts up to 0 while the player materialis
 var dying := 0
 var gone := 0
 var leaving := 0
+var hourglass := 1                  # the hourglass counter: 1 shows nothing, 2-12 fill it up
 var swing := 0                      # sword angle relative to the body, -9..9
 var swing_speed := 0                # how hard the sword is moving
 var swing_acc := 0                  # momentum until the next step of the swing
@@ -246,6 +247,7 @@ func start_level(lvl: int) -> void:
 	dying = 0
 	gone = 0
 	leaving = 0
+	hourglass = 1
 	swing = 0
 	swing_speed = 0
 	swing_acc = 0
@@ -630,6 +632,10 @@ func _update_over() -> void:
 
 
 func _update_level() -> void:
+	# the hourglass shows every 10 s how far the level has run, briefly until it runs out at
+	# about 300 s, then stays (the original's events 661 and 662)
+	if every(10000): hourglass = mini(12, 2 + t / 30000)
+	if hourglass > 1 and every(3000) and t < 301000: hourglass = 1
 	_update_intro()
 	if body:
 		_update_player()
@@ -1319,14 +1325,16 @@ func _update_things() -> void:
 		# the gate is a ring, so standing in its middle counts as touching it
 		if g.playing(13) and b and not leaving and (touch(b, g) or g.near(b, 24)):
 			leaving = t
-			message("ENTERING GATEWAY...", 10000)
 			sound("cannon2")
 			for p in [[-1, -11], [14, -1], [0, 9], [-11, 0]]: explode(g.x + p[0], g.y + p[1])
 			blast(g.x, g.y)
 			for s in [b, sword, skull]: s.hidden = true
-		if g.finished == 13 and not leaving:
+		if g.finished == 13:
+			# the level ends when the gate that took you in has finished opening
+			if leaving:
+				_next_level(); return
 			g.dead = true; explode(g.x, g.y)
-	if leaving and t - leaving > 2000: _next_level()
+	if leaving and t - leaving > 10000: _next_level()     # in case the gate is gone
 
 
 func _trim(name: String, most: int) -> void:
