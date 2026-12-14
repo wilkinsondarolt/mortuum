@@ -42,7 +42,7 @@ def main():
         if c == 1:
             return '[%s]' % oname(p['oi'])
         if c in (2, 13):
-            return '%.2fs' % (p['value'] / 100)
+            return '%.2fs' % (p['value'] / 1000)
         if c == 14:
             return VK.get(p['value'], chr(p['value']) if 32 < p['value'] < 127 else 'vk%d' % p['value'])
         if c in (3, 26, 31):

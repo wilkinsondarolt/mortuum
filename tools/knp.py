@@ -247,7 +247,11 @@ def s8(b):
 
 
 def parse_expression(d, o, end):
-    """Expression tokens until the (0, 0) terminator. Returns a list of tokens."""
+    """Expression tokens until the (0, 0) terminator.
+
+    Operand tokens are 10 bytes: s8 type, u8 num, then u16 oi, u16 oil (objects) or 4 unused
+    bytes, then i32 value (constants). Operators are 2 bytes: 0, op.
+    """
     toks = []
     while o + 2 <= end:
         t, n = s8(d[o]), d[o + 1]
@@ -261,7 +265,7 @@ def parse_expression(d, o, end):
             o += 10
         else:
             toks.append({'obj_type': t, 'num': n, 'oi': u16(d, o + 2), 'oil': u16(d, o + 4)})
-            o += 6
+            o += 10   # every operand token is 10 bytes; operators are 2
     return toks
 
 

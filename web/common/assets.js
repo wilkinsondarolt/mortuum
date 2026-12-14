@@ -1,0 +1,99 @@
+// Loads the exported game (web/data): game.json, atlas sheets, sounds.
+// Shared by the Klik & Play player and the remake.
+
+export async function loadGame(base = '../data/') {
+  const game = await (await fetch(base + 'game.json')).json();
+  const sheets = await Promise.all(
+    Array.from({ length: game.sheets }, (_, i) => loadImage(`${base}atlas_${i}.png`)));
+  const assets = new Assets(game, sheets, base);
+  return assets;
+}
+
+function loadImage(src) {
+  return new Promise((res, rej) => {
+    const im = new Image();
+    im.onload = () => res(im);
+    im.onerror = rej;
+    im.src = src;
+  });
+}
+
+export class Assets {
+  constructor(game, sheets, base) {
+    this.game = game;
+    this.sheets = sheets;
+    this.base = base;
+    this.masks = new Map();
+    this.sheetData = sheets.map(sh => {
+      const c = document.createElement('canvas');
+      c.width = sh.width; c.height = sh.height;
+      const cx = c.getContext('2d', { willReadFrequently: true });
+      cx.drawImage(sh, 0, 0);
+      return cx.getImageData(0, 0, sh.width, sh.height).data;
+    });
+    this.audio = null;
+    this.buffers = new Map();
+  }
+
+  image(id) { return this.game.images[id]; }
+
+  // Draw image `id` so that its hotspot lands on (x, y).
+  draw(ctx, id, x, y) {
+    const im = this.game.images[id];
+    if (!im) return;
+    ctx.drawImage(this.sheets[im.s], im.x, im.y, im.w, im.h,
+      Math.round(x - im.hx), Math.round(y - im.hy), im.w, im.h);
+  }
+
+  // Draw image `id` tiled over a rectangle (quick backdrop motif).
+  tile(ctx, id, x, y, w, h) {
+    const im = this.game.images[id];
+    if (!im) return;
+    ctx.save();
+    ctx.beginPath(); ctx.rect(x, y, w, h); ctx.clip();
+    for (let ty = y; ty < y + h; ty += im.h)
+      for (let tx = x; tx < x + w; tx += im.w)
+        ctx.drawImage(this.sheets[im.s], im.x, im.y, im.w, im.h, tx, ty, im.w, im.h);
+    ctx.restore();
+  }
+
+  // 1 byte per pixel collision mask (1 = solid), cached.
+  mask(id) {
+    let m = this.masks.get(id);
+    if (m) return m;
+    const im = this.game.images[id];
+    const data = this.sheetData[im.s];
+    const W = this.sheets[im.s].width;
+    m = new Uint8Array(im.w * im.h);
+    for (let y = 0; y < im.h; y++)
+      for (let x = 0; x < im.w; x++)
+        m[y * im.w + x] = data[((im.y + y) * W + im.x + x) * 4 + 3] > 0 ? 1 : 0;
+    this.masks.set(id, m);
+    return m;
+  }
+
+  // --- audio ---
+  async initAudio() {
+    if (this.audio) return;
+    this.audio = new AudioContext();
+    const entries = Object.entries(this.game.sounds);
+    await Promise.all(entries.map(async ([h, s]) => {
+      const buf = await (await fetch(this.base + s.file)).arrayBuffer();
+      this.buffers.set(+h, await this.audio.decodeAudioData(buf));
+      this.buffers.set(s.name, this.buffers.get(+h));
+    }));
+  }
+
+  play(handleOrName, { loop = false, times = 1 } = {}) {
+    if (!this.audio) return null;
+    const buf = this.buffers.get(handleOrName);
+    if (!buf) return null;
+    const src = this.audio.createBufferSource();
+    src.buffer = buf;
+    src.loop = loop;
+    src.connect(this.audio.destination);
+    src.start();
+    if (loop && times > 1) src.stop(this.audio.currentTime + buf.duration * times);
+    return src;
+  }
+}

@@ -53,8 +53,8 @@ Events:
    0  IF   Keyboard.KeyPressed(Space)  [-6/-1]
       DO   Storyboard.JumpToFrame(1)  [-3/2]
 
-   1  IF   Timer.Every(1.60s)  [-4/-4]
-      AND  Active object 1.c-19(= 0)  [2/-19]
+   1  IF   Timer.Every(0.16s)  [-4/-4]
+      AND  Active object 1.CompareValueA(= 0)  [2/-19]
       DO   word.AddCounter(1)  [7/1]
 
    2  IF   word.CompareCounter(= 5)  [7/-1]
@@ -63,7 +63,7 @@ Events:
       DO   MORTUUM....SetColour(#000000)  [3/3]
 
    3  IF   word.CompareCounter(= 6)  [7/-1]
-      AND  Active object 1.c-19(= 0)  [2/-19]
+      AND  Active object 1.CompareValueA(= 0)  [2/-19]
       AND  Special.OnlyOneActionWhenLooping()  [-1/-7]
       DO   MORTUUM....SetColour(#c0c0c0)  [3/3]
       DO   MORTUUM....SetColour(#000000)  [3/3]
@@ -75,49 +75,49 @@ Events:
 
    5  IF   word.CompareCounter(= 9)  [7/-1]
       DO   Special.Skip?()  [-1/0]
-      DO   Active object 1.a27(1)  [2/27]
+      DO   Active object 1.SetValueA(1)  [2/27]
 
    6  IF   word.CompareCounter(= 4)  [7/-1]
       AND  Special.OnlyOneActionWhenLooping()  [-1/-7]
       DO   MORTUUM....SetColour(#000000)  [3/3]
 
-   7  IF   Timer.Every(1.50s)  [-4/-4]
-      AND  Active object 1.c-19(= 1)  [2/-19]
+   7  IF   Timer.Every(0.15s)  [-4/-4]
+      AND  Active object 1.CompareValueA(= 1)  [2/-19]
       DO   word.SubtractCounter(1)  [7/2]
 
    8  IF   word.CompareCounter(= 0)  [7/-1]
-      AND  Active object 1.c-19(= 1)  [2/-19]
-      DO   Active object 1.a27(0)  [2/27]
+      AND  Active object 1.CompareValueA(= 1)  [2/-19]
+      DO   Active object 1.SetValueA(0)  [2/27]
 
    9  IF   word.CompareCounter(= 6)  [7/-1]
-      AND  Active object 1.c-19(= 1)  [2/-19]
+      AND  Active object 1.CompareValueA(= 1)  [2/-19]
       AND  Special.OnlyOneActionWhenLooping()  [-1/-7]
       DO   MORTUUM....SetColour(#000080)  [3/3]
       DO   MORTUUM....SetColour(#000000)  [3/3]
 
-  11  IF   Timer.TimerGreater(10.00s)  [-4/-1]
-      AND  fireball.c-2(= 0)  [2/-2]
-      AND  Explode.c-2(= 0)  [2/-2]
-      DO   Active object 1.SetX(Quick Backdrop 11.e0)  [2/4]
-      DO   Active object 1.SetY(Quick Backdrop 11.e1)  [2/5]
+  11  IF   Timer.TimerGreater(1.00s)  [-4/-1]
+      AND  fireball.CompareObjectCount(= 0)  [2/-2]
+      AND  Explode.CompareObjectCount(= 0)  [2/-2]
+      DO   Active object 1.SetX(Quick Backdrop 11.mouseX)  [2/4]
+      DO   Active object 1.SetY(Quick Backdrop 11.mouseY)  [2/5]
 
-  13  IF   Active object 1.c-27(zone (147,56)-(676,170), > 0)  [2/-27]
-      AND  Special.RestrictFor(1.00s)  [-1/-4]
+  13  IF   Active object 1.CompareObjectsInZone(zone (147,56)-(676,170), > 0)  [2/-27]
+      AND  Special.RestrictFor(0.10s)  [-1/-4]
       DO   MORTUUM....SetColour(#00ff00)  [3/3]
       DO   MORTUUM....SetColour(#008000)  [3/3]
 
-  14  IF   flash.c-13(anim 0 "Stopped")  [2/-13]
+  14  IF   flash.AnimationFinished(anim 0 "Stopped")  [2/-13]
       DO   flash.Destroy()  [2/24]
 
   19  IF   Keyboard.MouseClicked(p32:0)  [-6/-5]
-      AND  fireball.c-2(= 0)  [2/-2]
+      AND  fireball.CompareObjectCount(= 0)  [2/-2]
       DO   Create.CreateObject(fireball at Active object 1+(0,-51))  [-5/0]
       DO   Create.CreateObject(fireball at Active object 1+(51,0))  [-5/0]
       DO   Create.CreateObject(fireball at Active object 1+(0,55))  [-5/0]
       DO   Create.CreateObject(fireball at Active object 1+(-46,0))  [-5/0]
-      DO   fireball.LookAt?(Active object 1+(-1,0))  [2/25]
+      DO   fireball.LookAt(Active object 1+(-1,0))  [2/25]
       DO   Sound.PlaySample("ball8")  [-2/0]
-      DO   Active object 1.a37(1)  [2/37]
+      DO   Active object 1.SetValueB(1)  [2/37]
 
   20  IF   Active object 1.Collision([fireball])  [2/-18]
       DO   fireball.Destroy()  [2/24]
@@ -136,54 +136,54 @@ Events:
   25  IF   fireball.LeavingPlayfield(8)  [2/-12]
       DO   fireball.Destroy()  [2/24]
 
-  27  IF   fireball.c-2(> 0)  [2/-2]
-      AND  Special.RestrictFor(0.60s)  [-1/-4]
-      DO   fireball.LookAt?(Active object 1+(0,0))  [2/25]
+  27  IF   fireball.CompareObjectCount(> 0)  [2/-2]
+      AND  Special.RestrictFor(0.06s)  [-1/-4]
+      DO   fireball.LookAt(Active object 1+(0,0))  [2/25]
 
-  28  IF   Timer.TimerGreater(10.00s)  [-4/-1]
-      AND  Timer.Every(0.50s)  [-4/-4]
+  28  IF   Timer.TimerGreater(1.00s)  [-4/-1]
+      AND  Timer.Every(0.05s)  [-4/-4]
       DO   Create.CreateObject(flash at Active object 1+(0,0))  [-5/0]
 
-  30  IF   Explode.c-13(anim 0 "Stopped")  [2/-13]
+  30  IF   Explode.AnimationFinished(anim 0 "Stopped")  [2/-13]
       DO   Explode.Destroy()  [2/24]
 
-  36  IF   Timer.Every(26.00s)  [-4/-4]
-      AND  Timer.TimerLess(300.00s)  [-4/-2]
+  36  IF   Timer.Every(2.60s)  [-4/-4]
+      AND  Timer.TimerLess(30.00s)  [-4/-2]
       DO   Sound.PlaySample("ominous")  [-2/0]
 
-  37  IF   Timer.Every(5.00s)  [-4/-4]
+  37  IF   Timer.Every(0.50s)  [-4/-4]
       AND  Special.Compare(random(100), < 5)  [-1/-3]
       DO   MORTUUM....SetColour(#ff00ff)  [3/3]
       DO   MORTUUM....SetColour(#800080)  [3/3]
 
-  38  IF   Timer.Every(10.00s)  [-4/-4]
-      AND  Active object 1.c-26(> 0)  [2/-26]
-      DO   Active object 1.a42(1)  [2/42]
+  38  IF   Timer.Every(1.00s)  [-4/-4]
+      AND  Active object 1.CompareValueC(> 0)  [2/-26]
+      DO   Active object 1.SubValueC(1)  [2/42]
 
-  39  IF   Active object 1.c-26(= 1)  [2/-26]
+  39  IF   Active object 1.CompareValueC(= 1)  [2/-26]
       DO   Storyboard.JumpToFrame(1)  [-3/2]
 
-  42  IF   Timer.TimerEquals(10.00s)  [-4/-3]
+  42  IF   Timer.TimerEquals(1.00s)  [-4/-3]
       DO   Sound.PlaySample("mort1")  [-2/0]
 
-  43  IF   Active object 1.c-25(= 1)  [2/-25]
-      AND  Active object 1.c-27(zone (241,545)-(402,594), > 0)  [2/-27]
+  43  IF   Active object 1.CompareValueB(= 1)  [2/-25]
+      AND  Active object 1.CompareObjectsInZone(zone (241,545)-(402,594), > 0)  [2/-27]
       DO   Special.Skip?()  [-1/0]
       DO   Storyboard.EndApplication()  [-3/4]
 
-  44  IF   Active object 1.c-25(= 1)  [2/-25]
-      AND  Active object 1.c-27(zone (65,543)-(222,592), > 0)  [2/-27]
-      DO   Active object 1.a40(5)  [2/40]
+  44  IF   Active object 1.CompareValueB(= 1)  [2/-25]
+      AND  Active object 1.CompareObjectsInZone(zone (65,543)-(222,592), > 0)  [2/-27]
+      DO   Active object 1.SetValueC(5)  [2/40]
       DO   Sound.PlaySample("foghorn")  [-2/0]
       DO   START....SetColour(#00ffff)  [3/3]
 
   45  IF   Keyboard.KeyPressed(S)  [-6/-1]
-      DO   Active object 1.a40(5)  [2/40]
+      DO   Active object 1.SetValueC(5)  [2/40]
       DO   Sound.PlaySample("foghorn")  [-2/0]
 
   46  IF   Keyboard.KeyPressed(Space)  [-6/-1]
       DO   Sound.PlaySample("foghorn")  [-2/0]
-      DO   Active object 1.a40(5)  [2/40]
+      DO   Active object 1.SetValueC(5)  [2/40]
 
   47  IF   Keyboard.KeyPressed(Q)  [-6/-1]
       DO   Storyboard.EndApplication()  [-3/4]
@@ -200,7 +200,7 @@ Events:
   51  IF   Active object 2.LeavingPlayfield(8)  [2/-12]
       DO   Active object 2.Stop()  [2/6]
 
-  52  IF   Active object 2.c-17()  [2/-17]
+  52  IF   Active object 2.BackdropCollision()  [2/-17]
       DO   Active object 2.Stop()  [2/6]
 
   53  IF   Active object 3.LeavingPlayfield(4)  [2/-12]
@@ -215,10 +215,10 @@ Events:
   56  IF   Active object 3.LeavingPlayfield(8)  [2/-12]
       DO   Active object 3.Stop()  [2/6]
 
-  57  IF   Active object 3.c-17()  [2/-17]
+  57  IF   Active object 3.BackdropCollision()  [2/-17]
       DO   Active object 3.Stop()  [2/6]
 
-  58  IF   Timer.TimerEquals(0.10s)  [-4/-3]
+  58  IF   Timer.TimerEquals(0.01s)  [-4/-3]
       DO   Player.SetLives(0)  [-7/1]
       DO   Player.SetScore(0)  [-7/0]
       DO   Player.SetScore(0)  [-7/0]
@@ -227,18 +227,18 @@ Events:
       DO   Player.IgnoreControls()  [-7/2]
       DO   Player.IgnoreControls()  [-7/2]
 
-  59  IF   fireball.c-17()  [2/-17]
+  59  IF   fireball.BackdropCollision()  [2/-17]
       DO   fireball.Stop()  [2/6]
 
-  60  IF   fireball.c-3()  [2/-3]
-      DO   Active object 1.a37(0)  [2/37]
+  60  IF   fireball.BackdropCollisionDefault?()  [2/-3]
+      DO   Active object 1.SetValueB(0)  [2/37]
 
-  62  IF   Timer.Every(90.00s)  [-4/-4]
-      AND  Timer.TimerGreater(300.00s)  [-4/-1]
+  62  IF   Timer.Every(9.00s)  [-4/-4]
+      AND  Timer.TimerGreater(30.00s)  [-4/-1]
       DO   Sound.PlaySample("ominous")  [-2/0]
 
-  68  IF   Timer.Every(0.20s)  [-4/-4]
-      DO   skull 2.LookAt?(Active object 1+(0,0))  [2/25]
+  68  IF   Timer.Every(0.02s)  [-4/-4]
+      DO   skull 2.LookAt(Active object 1+(0,0))  [2/25]
 
   70  IF   Keyboard.MouseClickedInZone(p32:0, zone (421,547)-(576,593))  [-6/-6]
       DO   Arrow keys move Q  ....SetParagraph(0)  [3/4]
@@ -321,7 +321,7 @@ Events:
       DO   Special.Skip?()  [-1/0]
       DO   text counter.SetCounter(2)  [7/0]
 
- 111  IF   Timer.Every(45.00s)  [-4/-4]
+ 111  IF   Timer.Every(4.50s)  [-4/-4]
       DO   Sound.PlayLoopingSample("hit4", 2)  [-2/4]
 
  112  IF   text counter.CompareCounter(= 14)  [7/-1]

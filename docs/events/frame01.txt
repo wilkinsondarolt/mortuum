@@ -32,7 +32,7 @@ Objects:
 
 Events:
 
-   0  IF   Timer.TimerEquals(10.00s)  [-4/-3]
+   0  IF   Timer.TimerEquals(1.00s)  [-4/-3]
       DO   Player.IgnoreControls()  [-7/2]
       DO   Player.IgnoreControls()  [-7/2]
 
@@ -48,7 +48,7 @@ Events:
    4  IF   Active object 1.LeavingPlayfield(8)  [2/-12]
       DO   Active object 1.Stop()  [2/6]
 
-   5  IF   Active object 1.c-17()  [2/-17]
+   5  IF   Active object 1.BackdropCollision()  [2/-17]
       DO   Active object 1.Stop()  [2/6]
 
    6  IF   Active object 2.LeavingPlayfield(4)  [2/-12]
@@ -63,26 +63,26 @@ Events:
    9  IF   Active object 2.LeavingPlayfield(8)  [2/-12]
       DO   Active object 2.Stop()  [2/6]
 
-  10  IF   Active object 2.c-17()  [2/-17]
+  10  IF   Active object 2.BackdropCollision()  [2/-17]
       DO   Active object 2.Stop()  [2/6]
 
-  11  IF   Timer.TimerEquals(0.10s)  [-4/-3]
-      DO   level.SetCounter(Quick Backdrop 1.e1)  [7/0]
-      DO   previous score.SetCounter(Quick Backdrop 1.e0)  [7/0]
-      DO   carnage bonus.SetCounter(SCORE:....e0)  [7/0]
+  11  IF   Timer.TimerEquals(0.01s)  [-4/-3]
+      DO   level.SetCounter(Quick Backdrop 1.lives)  [7/0]
+      DO   previous score.SetCounter(Quick Backdrop 1.score)  [7/0]
+      DO   carnage bonus.SetCounter(SCORE:....score * SCORE:....score * Quick Backdrop 1.lives / 3)  [7/0]
 
-  12  IF   Timer.TimerEquals(0.20s)  [-4/-3]
-      DO   total score.SetCounter(previous score.value)  [7/0]
+  12  IF   Timer.TimerEquals(0.02s)  [-4/-3]
+      DO   total score.SetCounter(previous score.value + carnage bonus.value)  [7/0]
 
-  13  IF   Timer.TimerEquals(0.30s)  [-4/-3]
-      AND  total score.CompareCounter(> body count.e0)  [7/-1]
+  13  IF   Timer.TimerEquals(0.03s)  [-4/-3]
+      AND  total score.CompareCounter(> body count.score)  [7/-1]
       DO   high score.SetCounter(total score.value)  [7/0]
       DO   Player.SetScore(total score.value)  [-7/0]
       DO   You didn't beat the ....SetParagraph(1)  [3/4]
 
-  14  IF   Timer.TimerEquals(0.30s)  [-4/-3]
-      AND  total score.CompareCounter(<= body count.e0)  [7/-1]
-      DO   high score.SetCounter(body count.e0)  [7/0]
+  14  IF   Timer.TimerEquals(0.03s)  [-4/-3]
+      AND  total score.CompareCounter(<= body count.score)  [7/-1]
+      DO   high score.SetCounter(body count.score)  [7/0]
 
   15  IF   star1.LeavingPlayfield(4)  [2/-12]
       DO   star1.a10()  [2/10]
@@ -100,7 +100,7 @@ Events:
       DO   star1.a10()  [2/10]
       DO   star1.SetSpeed(random(30) + 5)  [2/8]
 
-  19  IF   star1.c-17()  [2/-17]
+  19  IF   star1.BackdropCollision()  [2/-17]
       DO   star1.Stop()  [2/6]
 
   20  IF   star1.Collision([star1])  [2/-18]
@@ -121,7 +121,7 @@ Events:
       DO   star2.a10()  [2/10]
       DO   star2.SetSpeed(random(10) + 3)  [2/8]
 
-  25  IF   star2.c-17()  [2/-17]
+  25  IF   star2.BackdropCollision()  [2/-17]
       DO   star2.Stop()  [2/6]
 
   28  IF   star3.LeavingPlayfield(4)  [2/-12]
@@ -144,7 +144,7 @@ Events:
       DO   star3.SetSpeed(random(30) + 50)  [2/8]
       DO   star3.SetDirection(dirs 0000fffe)  [2/2]
 
-  32  IF   star3.c-17()  [2/-17]
+  32  IF   star3.BackdropCollision()  [2/-17]
       DO   star3.Stop()  [2/6]
 
   34  IF   star3.Collision([star3])  [2/-18]
@@ -156,36 +156,36 @@ Events:
   38  IF   Active object 3.LeavingPlayfield(2)  [2/-12]
       DO   Active object 3.a10()  [2/10]
 
-  44  IF   Active object 3.c-13(anim 0 "Stopped")  [2/-13]
+  44  IF   Active object 3.AnimationFinished(anim 0 "Stopped")  [2/-13]
       DO   Active object 3.Destroy()  [2/24]
 
-  48  IF   Timer.TimerEquals(10.00s)  [-4/-3]
+  48  IF   Timer.TimerEquals(1.00s)  [-4/-3]
       DO   Sound.PlayLoopingSample("ominous", 1000)  [-2/4]
 
-  49  IF   Timer.Every(60.00s)  [-4/-4]
-      AND  Timer.TimerGreater(50.00s)  [-4/-1]
+  49  IF   Timer.Every(6.00s)  [-4/-4]
+      AND  Timer.TimerGreater(5.00s)  [-4/-1]
       DO   Sound.PlaySample("foghorn")  [-2/0]
 
-  51  IF   Timer.Every(72.00s)  [-4/-4]
-      AND  Timer.TimerGreater(120.00s)  [-4/-1]
+  51  IF   Timer.Every(7.20s)  [-4/-4]
+      AND  Timer.TimerGreater(12.00s)  [-4/-1]
       DO   Sound.PlaySample("spell2")  [-2/0]
 
-  52  IF   Timer.Every(35.00s)  [-4/-4]
-      AND  Timer.TimerGreater(200.00s)  [-4/-1]
+  52  IF   Timer.Every(3.50s)  [-4/-4]
+      AND  Timer.TimerGreater(20.00s)  [-4/-1]
       DO   Sound.PlayLoopingSample("ball8", 2)  [-2/4]
 
-  53  IF   Timer.Every(47.70s)  [-4/-4]
-      AND  Timer.TimerGreater(260.00s)  [-4/-1]
+  53  IF   Timer.Every(4.77s)  [-4/-4]
+      AND  Timer.TimerGreater(26.00s)  [-4/-1]
       DO   Sound.PlaySample("fluxboil")  [-2/0]
 
-  55  IF   Timer.Every(20.00s)  [-4/-4]
-      AND  Timer.TimerGreater(400.00s)  [-4/-1]
+  55  IF   Timer.Every(2.00s)  [-4/-4]
+      AND  Timer.TimerGreater(40.00s)  [-4/-1]
       DO   Sound.PlaySample("hit4")  [-2/0]
 
   57  IF   Keyboard.KeyPressed(Space)  [-6/-1]
       DO   Storyboard.JumpToFrame(0)  [-3/2]
 
-  58  IF   Timer.TimerEquals(0.20s)  [-4/-3]
+  58  IF   Timer.TimerEquals(0.02s)  [-4/-3]
       AND  Player.CompareLives(= 11)  [-7/-3]
       DO   Player.SetLives(10)  [-7/1]
       DO   level.SetCounter(10)  [7/0]

@@ -1,3 +1,5 @@
 original/
 .DS_Store
 node_modules/
+web/data/
+__pycache__/
