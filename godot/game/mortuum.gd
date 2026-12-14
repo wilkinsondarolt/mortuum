@@ -77,6 +77,14 @@ const TITLE_START_DELAY := 4000     # START and S: the foghorn, then about 4 s u
 var title_page := 1                 # the original's "text counter": 1 controls, 2 story, 3-14 help pages
 var title_colors := {}              # button text -> COLORREF set by a click
 var start_in := 0                   # ms until a START click begins the game; 0 when none
+var mouse := Vector2(-1000, -1000)  # where the pointer is, set by whoever shows the game
+var logo_color := 0                 # COLORREF of the MORTUUM logo's face...
+var logo_shadow := 0                # ...and of its shadow
+var cursor: Ent                     # the spiky ball that follows the pointer
+var _word := 0                      # the original's "word" counter, which drives the logo colours
+var _word_down := false
+var _logo_flash := 0                # ms until the logo may flash green again
+var _fireballs_out := false         # a click's fireballs are still on their way
 
 var scene := "title"
 var t := 0
@@ -187,6 +195,20 @@ func title() -> void:
 	title_page = 1
 	title_colors = {}
 	start_in = 0
+	logo_color = 0; logo_shadow = 0
+	_word = 0; _word_down = false; _logo_flash = 0; _fireballs_out = false
+	defs = data.defs(0)
+	ents = []
+	by_kind = {}
+	var fr := data.frame(0)
+	for inst in fr.instances:
+		if not GameData.placed(inst): continue
+		var def = fr.objects[int(inst.def)]
+		if def == null or def.type != "active": continue
+		if inst.x < -20 or inst.y < -20 or inst.x > 820 or inst.y > 620: continue
+		if def.name.strip_edges() == "Active object 5": continue    # only shown with the story
+		add(def.name.strip_edges(), inst.x, inst.y)
+	cursor = add("Active object 1", 199, -50)
 
 
 func new_game(lvl := 1) -> void:
@@ -487,12 +509,84 @@ func _update_title() -> void:
 			sound("foghorn"); new_game(n); return
 	if hit("Digit0"):
 		sound("foghorn"); new_game(10); return
-	if every(26000) and t < 300000: sound("ominous")
+	_title_logo()
+	_title_cursor()
+	for e in ents:
+		if e.dead: continue
+		if e.kind == "Active object 4": e.follow_path()
+		e.animate()
+		if (e.kind == "flash" or e.kind == "Explode") and e.finished >= 0: e.dead = true
+	ents = ents.filter(func(e): return not e.dead)
+	for k in by_kind: by_kind[k] = by_kind[k].filter(func(e): return not e.dead)
+	if t == 1000: sound("mort1")
+	if (t < 30000 and every(2600)) or (t > 30000 and every(9000)): sound("ominous")
+	if every(4500): sound("hit4")
+
+
+# The logo's colours: a counter runs up to 9 and back down to 0, and on the way passes
+# through grey, light grey and red; the pointer over the logo flashes it green, and now and
+# then it flashes magenta.
+func _title_logo() -> void:
+	var was := _word
+	if not _word_down and every(160): _word += 1
+	if _word_down and every(150): _word -= 1
+	if _word != was:
+		match _word:
+			4: logo_color = 0
+			5: logo_color = 0x808080; logo_shadow = 0
+			6: logo_color = 0x000080 if _word_down else 0xc0c0c0; logo_shadow = 0
+			7: logo_color = 0x0000ff; logo_shadow = 0
+			9: _word_down = true
+			0: _word_down = false
+	_logo_flash = max(0, _logo_flash - TICK)
+	if cursor and _logo_flash == 0 and cursor.x >= 147 and cursor.x <= 676 and cursor.y >= 56 and cursor.y <= 170:
+		logo_color = 0x00ff00; logo_shadow = 0x008000; _logo_flash = 100
+	if every(500) and rand(100) < 5:
+		logo_color = 0xff00ff; logo_shadow = 0x800080
+
+
+# The pointer is a spiky ball trailing sparks. A click sends four fireballs at it from around
+# it, and they burst where they meet; the four corner skulls watch it.
+func _title_cursor() -> void:
+	if cursor == null: return
+	var balls := all("fireball")
+	if t > 1000 and balls.is_empty() and count("Explode") == 0:
+		cursor.x = mouse.x; cursor.y = mouse.y
+	if t > 1000 and every(50): add("flash", cursor.x, cursor.y)
+	for f in balls:
+		var ox := f.x
+		var oy := f.y
+		if every(60): f.look_at_point(cursor.x, cursor.y)
+		f.glide()
+		if f.x < -50 or f.x > 850 or f.y < -50 or f.y > 650:
+			f.dead = true; continue
+		if touch(f, cursor):
+			f.dead = true; add("Explode", f.x, f.y); continue
+		for g in balls:
+			if g != f and not g.dead and touch(f, g):
+				f.dead = true; add("Explode", f.x, f.y); break
+		if f.dead: continue
+		# a ball that has passed the pointer without touching it still bursts on arrival
+		if Vector2(f.x - cursor.x, f.y - cursor.y).length() > Vector2(ox - cursor.x, oy - cursor.y).length() + 1:
+			f.dead = true; add("Explode", f.x, f.y)
+	if _fireballs_out and count("fireball") == 0: _fireballs_out = false
+	if every(20):
+		for sk in all("skull 2"): sk.look_at_point(cursor.x, cursor.y)
+
+
+func _title_fireballs() -> void:
+	if count("fireball") > 0: return
+	for o in [[0, -51], [51, 0], [0, 55], [-46, 0]]:
+		var f := add("fireball", cursor.x + o[0], cursor.y + o[1])
+		if f: f.look_at_point(cursor.x - 1, cursor.y)
+	sound("ball8")
+	_fireballs_out = true
 
 
 # A left click on the title screen at (x, y): the original's button zones.
 func title_click(x: float, y: float) -> void:
 	if scene != "title": return
+	if cursor: _title_fireballs()
 	var inside := func(x1: int, y1: int, x2: int, y2: int) -> bool:
 		return x >= x1 and x <= x2 and y >= y1 and y <= y2
 	if inside.call(65, 543, 222, 592):

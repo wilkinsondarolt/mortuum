@@ -15,6 +15,7 @@ func _init() -> void:
 	_replays()
 	_title_menu()
 	_nothing_stays_in_walls()
+	_title_animates()
 	print("all passed" if failed == 0 else "%d failed" % failed)
 	quit(1 if failed else 0)
 
@@ -163,3 +164,30 @@ func _nothing_stays_in_walls() -> void:
 				inside[e] = inside.get(e, 0) + 1
 				if inside[e] == 50: stuck.append("%s on level %d" % [e.kind, lvl])
 	check(stuck.is_empty(), "nothing stays in a wall for a second (%s)" % (", ".join(stuck) if stuck else "none did"))
+
+
+# The title moves: the logo cycles colours, the sparkle runs its path, the ball follows the
+# pointer and trails sparks, a click's fireballs burst on it, the corner skulls watch it.
+func _title_animates() -> void:
+	var g := Mortuum.new(data)
+	g.persist = false
+	g.muted = true
+	var spark: Ent = g.all("Active object 4")[0]
+	var sx := spark.x
+	var colours := {}
+	g.mouse = Vector2(400, 330)
+	for i in 100:
+		step(g, [], 1)
+		colours[g.logo_color] = true
+	var trail := g.count("flash")
+	var skull: Ent = g.all("skull 2")[0]
+	g.title_click(400, 330)
+	var balls := g.count("fireball")
+	var burst := 0
+	for i in 50:
+		step(g, [], 1)
+		burst = max(burst, g.count("Explode"))
+	check(colours.has(0x0000ff) and colours.has(0x808080) and spark.x != sx and g.cursor.x == 400 and trail > 0
+		and balls == 4 and g.count("fireball") == 0 and burst > 0
+		and skull.dir == Mortuum.dir_to(skull.x, skull.y, 400, 330),
+		"the title animates: logo colours, sparkle, pointer trail, fireballs, skulls")

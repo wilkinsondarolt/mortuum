@@ -77,6 +77,16 @@ def movement(b, start, end):
                   rotation=u16(p, 10), f12=u16(p, 12), f14=u16(p, 14), f16=u16(p, 16))
     elif t == 5:                     # path: list of steps
         mv['path'] = p.hex()
+        if len(p) >= 14:
+            n = u16(p, 4)
+            mv.update(loop=p[10], reposition=p[11], reverse=p[12], steps=[])
+            for i in range(n):
+                q = 14 + 14 * i
+                if q + 14 > len(p):
+                    break
+                # speed, direction, dx, dy, (cos, sin,) length, pause
+                sp, d, dx, dy, _c, _s, ln, pause = knp.struct.unpack_from('<BBhhhhHH', p, q)
+                mv['steps'].append([sp, d, dx, dy, ln, pause])
     return mv
 
 

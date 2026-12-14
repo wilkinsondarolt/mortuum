@@ -112,6 +112,9 @@ func _physics_process(_delta: float) -> void:
 			brain.drive(game, brain_keys)
 			Brain.apply_keys(game, brain_keys)
 	game.update()
+	# on the title the spiky ball is the pointer
+	var mode := Input.MOUSE_MODE_HIDDEN if game.scene == "title" and shot == "" else Input.MOUSE_MODE_VISIBLE
+	if Input.mouse_mode != mode: Input.mouse_mode = mode
 	if game.quit:
 		get_tree().quit(); return
 	for s in game.sounds: _play(s)
@@ -146,11 +149,14 @@ func _unhandled_input(event: InputEvent) -> void:
 		else:
 			game.keys.erase(name)
 		get_viewport().set_input_as_handled()
+	elif event is InputEventMouseMotion:
+		if Rect2(0, 0, 800, 600).has_point(event.position): game.mouse = event.position
 	elif event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
 		# the title screen's buttons: START, QUIT, CONTROLS, HELP and More...
 		if game.help:
 			game.help = false; return
 		var p: Vector2 = event.position
+		game.mouse = p
 		game.title_click(p.x, p.y)
 
 
@@ -243,17 +249,13 @@ func _draw_title() -> void:
 	var fr := data.frame(game.frame_index)
 	for inst in fr.instances:
 		var def = fr.objects[int(inst.def)]
-		if def == null or not GameData.placed(inst): continue
-		if def.type == "active" and inst.x > -20 and inst.x < 820 and inst.y > -20 and inst.y < 620:
-			var id := _first_frame(def)
-			if id != "": _image(id, inst.x, inst.y)
-	for inst in fr.instances:
-		var def = fr.objects[int(inst.def)]
 		if def == null or def.type != "text" or not GameData.placed(inst): continue
 		if inst.x < -20 or inst.x > 800 or inst.y < -20 or inst.y > 600: continue
 		var first := String(def.text.paragraphs[0].text)
 		if "High Score" in first: continue
-		if first.begins_with("Arrow keys move"):
+		if first == "MORTUUM":   # the logo: object 3 is its face, object 2 its shadow
+			_knp_text(def, inst, 0, game.logo_color if int(def.index) == 3 else game.logo_shadow)
+		elif first.begins_with("Arrow keys move"):
 			_knp_text(def, inst, maxi(0, game.title_page - 1))   # the controls, story or a help page
 		else:
 			_knp_text(def, inst, 0, game.title_colors.get(first))
@@ -261,6 +263,10 @@ func _draw_title() -> void:
 		var def = _def_named(fr, s[0])
 		var id := _first_frame(def) if def != null else ""
 		if id != "": _image(id, s[1], s[2])
+	for e in game.ents:
+		if e.dead: continue
+		var id: String = e.image()
+		if id != "": _image(id, e.x, e.y)
 	_label("High score: " + _commas(game.high_score) + "      ·      keys 1 – 0 start at levels 1 to 10",
 		400, 281, 17, Color("#ffd0ff"), HORIZONTAL_ALIGNMENT_CENTER, true)
 	var a := 0.65 + 0.35 * sin(game.t / 300.0)

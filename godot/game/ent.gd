@@ -157,6 +157,39 @@ func glide() -> void:
 		if speed == 0: stopped = true
 
 
+# Path movement (movement type 5): walk the steps at their speed, then start again from where
+# the thing was made if the path loops. Pauses are counted in hundredths of a second.
+var _path_i := 0
+var _path_done := 0.0
+var _path_wait := 0
+var _path_start = null
+
+func follow_path() -> void:
+	var steps: Array = mv.get("steps", [])
+	if steps.is_empty() or _path_i >= steps.size(): return
+	if _path_start == null: _path_start = Vector2(x, y)
+	if _path_wait > 0:
+		_path_wait -= Mortuum.TICK; return
+	var budget: float = float(steps[_path_i][0]) / 8.0
+	while budget > 0 and _path_i < steps.size():
+		var st: Array = steps[_path_i]
+		var length: float = maxf(1.0, float(st[4]))
+		dir = int(st[1])
+		var go := minf(budget, length - _path_done)
+		x += float(st[2]) * go / length
+		y += float(st[3]) * go / length
+		_path_done += go
+		budget -= go
+		if _path_done >= length:
+			_path_i += 1; _path_done = 0
+			if int(st[5]) > 0:
+				_path_wait = int(st[5]) * 10; budget = 0
+			if _path_i >= steps.size() and int(mv.get("loop", 0)):
+				_path_i = 0
+				if int(mv.get("reposition", 0)):
+					x = _path_start.x; y = _path_start.y
+
+
 func look_at_point(px: float, py: float) -> void:
 	dir = Mortuum.dir_to(x, y, px, py)
 
