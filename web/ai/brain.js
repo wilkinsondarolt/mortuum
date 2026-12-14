@@ -91,6 +91,13 @@ export class Brain {
     else if (target) goal = target;
     else if (loot) { goal = loot; mode = 'loot'; }
 
+    // drifting souls and potions: aim where they will be when we get there
+    if (mode === 'loot' && goal.speed > 0) {
+      const ticks = Math.min(40, dist(b, goal) / 3.5), a = goal.dir * Math.PI / 16;
+      const x = Math.max(20, Math.min(675, goal.x + Math.cos(a) * goal.speed / 8 * ticks));
+      const y = Math.max(20, Math.min(580, goal.y - Math.sin(a) * goal.speed / 8 * ticks));
+      goal = { x, y };
+    }
     this.mode = mode; this.goal = goal;
 
     // --- steer ---
@@ -210,7 +217,7 @@ export function playGame(g, weights, seed, maxMinutes = 15) {
   try {
     g.muted = true;
     g.newGame(1);
-    let ticks = 0, alive = 0, best = 1, gates = 0, had = false, maxSoul = 0;
+    let ticks = 0, alive = 0, best = 1, gates = 0, had = false, maxSoul = 0, souls = 0, prevSoul = 0;
     const limit = maxMinutes * 60 * 50;
     while (g.scene === 'level' && ticks < limit) {
       brain.drive(g, keys);
@@ -223,10 +230,12 @@ export function playGame(g, weights, seed, maxMinutes = 15) {
       had = has;
       best = Math.max(best, g.level);
       if (g.soul > maxSoul) maxSoul = g.soul;
+      if (g.soul > prevSoul) souls++;
+      prevSoul = g.soul;
     }
     const timedOut = g.scene === 'level';
     if (timedOut) g.gameOver(false);
-    return { total: g.total, score: g.score, kills: g.kills, level: best, won: !!g.won, seconds: alive / 50, timedOut, gates, maxSoul };
+    return { total: g.total, score: g.score, kills: g.kills, level: best, won: !!g.won, seconds: alive / 50, timedOut, gates, maxSoul, souls };
   } finally {
     Math.random = realRandom;
   }

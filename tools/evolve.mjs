@@ -27,7 +27,7 @@ const bestFile = path.join(root, 'ai/best.json');
 const historyFile = path.join(root, 'ai/history.json');
 
 // --- fitness: how far it got matters most, then the game's own total, then staying alive ---
-const fitnessOf = r => (r.level - 1) * 25000 + (r.won ? 100000 : 0) + r.total + r.seconds * 3 + Math.min(r.gates, r.level) * 3000 + r.maxSoul * 20;
+const fitnessOf = r => (r.level - 1) * 25000 + (r.won ? 100000 : 0) + r.total + r.seconds * 3 + Math.min(r.gates, r.level) * 3000 + r.maxSoul * 20 + r.souls * 300;
 
 // --- random numbers for the evolution itself ---
 const gauss = () => Math.sqrt(-2 * Math.log(1 - Math.random())) * Math.cos(2 * Math.PI * Math.random());
