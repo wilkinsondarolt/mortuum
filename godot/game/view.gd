@@ -13,7 +13,7 @@ extends Node2D
 
 const KEY_NAMES := {
 	KEY_UP: "ArrowUp", KEY_DOWN: "ArrowDown", KEY_LEFT: "ArrowLeft", KEY_RIGHT: "ArrowRight",
-	KEY_SPACE: "Space", KEY_Q: "KeyQ", KEY_E: "KeyE", KEY_W: "KeyW", KEY_P: "KeyP", KEY_M: "KeyM",
+	KEY_SPACE: "Space", KEY_Q: "KeyQ", KEY_E: "KeyE", KEY_W: "KeyW", KEY_P: "KeyP", KEY_M: "KeyM", KEY_S: "KeyS",
 	KEY_F1: "F1", KEY_ESCAPE: "Escape", KEY_ENTER: "Enter", KEY_KP_ENTER: "Enter", KEY_ALT: "AltLeft",
 	KEY_0: "Digit0", KEY_1: "Digit1", KEY_2: "Digit2", KEY_3: "Digit3", KEY_4: "Digit4",
 	KEY_5: "Digit5", KEY_6: "Digit6", KEY_7: "Digit7", KEY_8: "Digit8", KEY_9: "Digit9",
@@ -112,6 +112,8 @@ func _physics_process(_delta: float) -> void:
 			brain.drive(game, brain_keys)
 			Brain.apply_keys(game, brain_keys)
 	game.update()
+	if game.quit:
+		get_tree().quit(); return
 	for s in game.sounds: _play(s)
 	game.sounds.clear()
 	queue_redraw()
@@ -145,14 +147,11 @@ func _unhandled_input(event: InputEvent) -> void:
 			game.keys.erase(name)
 		get_viewport().set_input_as_handled()
 	elif event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
-		# the title screen's START and HELP buttons
-		var p: Vector2 = event.position
+		# the title screen's buttons: START, QUIT, CONTROLS, HELP and More...
 		if game.help:
 			game.help = false; return
-		if game.scene != "title" or p.y < 545 or p.y > 595: return
-		if p.x > 60 and p.x < 220:
-			game.sound("foghorn"); game.new_game(1)
-		if p.x > 590 and p.x < 750: game.help = true
+		var p: Vector2 = event.position
+		game.title_click(p.x, p.y)
 
 
 func _notification(what: int) -> void:
@@ -252,12 +251,26 @@ func _draw_title() -> void:
 		var def = fr.objects[int(inst.def)]
 		if def == null or def.type != "text" or not GameData.placed(inst): continue
 		if inst.x < -20 or inst.x > 800 or inst.y < -20 or inst.y > 600: continue
-		if "High Score" in String(def.text.paragraphs[0].text): continue
-		_knp_text(def, inst, 0)
+		var first := String(def.text.paragraphs[0].text)
+		if "High Score" in first: continue
+		if first.begins_with("Arrow keys move"):
+			_knp_text(def, inst, maxi(0, game.title_page - 1))   # the controls, story or a help page
+		else:
+			_knp_text(def, inst, 0, game.title_colors.get(first))
+	for s in game.title_sprites():
+		var def = _def_named(fr, s[0])
+		var id := _first_frame(def) if def != null else ""
+		if id != "": _image(id, s[1], s[2])
 	_label("High score: " + _commas(game.high_score) + "      ·      keys 1 – 0 start at levels 1 to 10",
 		400, 281, 17, Color("#ffd0ff"), HORIZONTAL_ALIGNMENT_CENTER, true)
 	var a := 0.65 + 0.35 * sin(game.t / 300.0)
 	_label("Press SPACE to enter the Mortuum", 400, 254, 24, Color("#ffd040", a), HORIZONTAL_ALIGNMENT_CENTER, true)
+
+
+static func _def_named(fr: Dictionary, name: String):
+	for def in fr.objects:
+		if def != null and def.name == name: return def
+	return null
 
 
 static func _first_frame(def: Dictionary) -> String:
@@ -472,7 +485,9 @@ func _knp_text(def: Dictionary, inst: Dictionary, paragraph := 0, color = null) 
 	var col := GameData.colorref(int(p.color) if color == null else color)
 	var w := GameData.extra_le(inst, 10, 2)
 	if w == 0: w = 200
-	var center := int(def.text.unk) & 1
+	# Bit 0 of def.text.unk is set on every text, yet the original draws them all left-aligned
+	# (the level title starts at its x; the help pages are padded with spaces to line up).
+	var center := false
 	var y: float = inst.y + font.get_ascent(size)
 	for raw in String(p.text).replace("\r", "").split("\n"):
 		for l in _wrap(font, raw, w, size):

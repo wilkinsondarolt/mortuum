@@ -68,6 +68,15 @@ var muted := false
 var paused := false
 var help := false
 var high_score := 0
+var quit := false                   # the player chose QUIT (or pressed Q) on the title screen
+
+# the title screen, as the original's frame 1 events run it
+const TITLE_HIGHLIGHT := 0x00ffff   # COLORREF: yellow
+const TITLE_PLAIN := 0x800000       # COLORREF: navy, the buttons' own colour
+const TITLE_START_DELAY := 4000     # START and S: the foghorn, then about 4 s until the game starts
+var title_page := 1                 # the original's "text counter": 1 controls, 2 story, 3-14 help pages
+var title_colors := {}              # button text -> COLORREF set by a click
+var start_in := 0                   # ms until a START click begins the game; 0 when none
 
 var scene := "title"
 var t := 0
@@ -175,6 +184,9 @@ func title() -> void:
 	scene = "title"
 	t = 0
 	frame_index = 0
+	title_page = 1
+	title_colors = {}
+	start_in = 0
 
 
 func new_game(lvl := 1) -> void:
@@ -444,12 +456,59 @@ func update() -> void:
 func _update_title() -> void:
 	if hit("Space") or hit("Enter"):
 		sound("foghorn"); new_game(1); return
+	if hit("KeyS"): _title_start()
+	if hit("KeyQ"):
+		quit = true; return
+	if start_in > 0:
+		start_in -= TICK
+		if start_in <= 0:
+			new_game(1); return
 	for n in range(1, 10):
 		if hit("Digit%d" % n):
 			sound("foghorn"); new_game(n); return
 	if hit("Digit0"):
 		sound("foghorn"); new_game(10); return
 	if every(26000) and t < 300000: sound("ominous")
+
+
+# A left click on the title screen at (x, y): the original's button zones.
+func title_click(x: float, y: float) -> void:
+	if scene != "title": return
+	var inside := func(x1: int, y1: int, x2: int, y2: int) -> bool:
+		return x >= x1 and x <= x2 and y >= y1 and y <= y2
+	if inside.call(65, 543, 222, 592):
+		title_colors["START"] = TITLE_HIGHLIGHT
+		_title_start()
+	elif inside.call(241, 545, 402, 594):
+		quit = true
+	elif inside.call(421, 547, 576, 593):
+		title_page = 1
+		title_colors["CONTROLS"] = TITLE_HIGHLIGHT
+		title_colors["HELP"] = TITLE_PLAIN
+		title_colors["More..."] = TITLE_PLAIN
+	elif inside.call(596, 549, 744, 589):
+		title_page = 2
+		title_colors["CONTROLS"] = TITLE_PLAIN
+		title_colors["HELP"] = TITLE_HIGHLIGHT
+	elif inside.call(623, 499, 737, 537) and title_page != 1:
+		title_page = 2 if title_page >= 14 else title_page + 1
+	if title_page > 1: title_colors["More..."] = TITLE_HIGHLIGHT
+
+
+func _title_start() -> void:
+	if start_in > 0: return
+	sound("foghorn")
+	start_in = TITLE_START_DELAY
+
+
+# Example sprites the original places beside some pages of the title text: [object name, x, y].
+func title_sprites() -> Array:
+	match title_page:
+		2: return [["Active object 5", 662, 312]]
+		3: return [["spearman", 254, 383], ["crossbow", 315, 384], ["soul", 574, 392],
+				["pentaflash 2", 495, 440], ["gate", 303, 495]]
+		4: return [["wizard", 252, 358], ["Potion", 494, 358]]
+	return []
 
 
 func _update_over() -> void:

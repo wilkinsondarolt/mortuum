@@ -13,6 +13,7 @@ func _init() -> void:
 	_timers_reset()
 	_crossbowmen_bleed()
 	_replays()
+	_title_menu()
 	print("all passed" if failed == 0 else "%d failed" % failed)
 	quit(1 if failed else 0)
 
@@ -99,3 +100,42 @@ func _replays() -> void:
 	var a := Brain.play_game(Mortuum.new(data), w, 7, 1)
 	var b := Brain.play_game(Mortuum.new(data), w, 7, 1)
 	check(a == b and a.seconds > 0, "a seeded AI game replays exactly (%d kills, total %d)" % [a.kills, a.total])
+
+
+# The title screen's buttons and keys do what the original's do.
+func _title_menu() -> void:
+	var fresh := func() -> Mortuum:
+		var g := Mortuum.new(data)
+		g.persist = false
+		g.muted = true
+		return g
+	var g: Mortuum = fresh.call()
+	g.title_click(140, 570)
+	step(g, [], 1)
+	var waiting: bool = g.scene == "title" and g.title_colors.get("START") == Mortuum.TITLE_HIGHLIGHT
+	step(g, [], Mortuum.TITLE_START_DELAY / Mortuum.TICK)
+	check(waiting and g.scene == "level" and g.level == 1, "START lights up, then starts level 1")
+	g = fresh.call()
+	g.pressed["KeyS"] = true
+	g.update()
+	step(g, [], Mortuum.TITLE_START_DELAY / Mortuum.TICK)
+	check(g.scene == "level", "S starts the game like START")
+	g = fresh.call()
+	g.title_click(320, 570)
+	var by_click: bool = g.quit
+	g = fresh.call()
+	g.pressed["KeyQ"] = true
+	g.update()
+	check(by_click and g.quit, "QUIT and Q quit")
+	g = fresh.call()
+	g.title_click(680, 520)
+	var more_ignored: bool = g.title_page == 1
+	g.title_click(670, 570)
+	var story: bool = g.title_page == 2 and g.title_colors.get("HELP") == Mortuum.TITLE_HIGHLIGHT
+	var pages := [g.title_page]
+	for i in 13:
+		g.title_click(680, 520)
+		pages.append(g.title_page)
+	g.title_click(500, 570)
+	check(more_ignored and story and pages.slice(0, 13) == range(2, 15) and pages[13] == 2 and g.title_page == 1,
+		"HELP shows the story, More... pages through 3-14 and wraps, CONTROLS goes back")
