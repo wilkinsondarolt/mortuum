@@ -211,7 +211,7 @@ def parse_frame(f, base=0):
         rec['block'] = f[p + 62:p + 62 + bs]
         ip = p + 62 + bs
         isz = u32(f, ip + 6)
-        rec['image'] = f[ip:ip + 24 + isz]   # backdrop picture, or editor icon
+        rec['image'] = f[ip:ip + 24 + isz]   # editor icon (<= 30x30); a backdrop's picture is bank image f54
         p = ip + 24 + isz
         defs.append(rec)
     fr['defs'] = defs

@@ -199,10 +199,20 @@ def main():
                 objs.append(o)
                 continue
             b = d['block']
-            img = knp.Image(d['image'])
             if d['type'] in ('backdrop', 'quick_backdrop'):
-                o['image'] = atlas.add('f%d_%d' % (fi, d['index']), img,
-                                       transparent=d['type'] == 'backdrop')
+                # The inline image is only the editor icon (at most 30x30); the picture
+                # itself is the bank image at handle f54 (0xffff: none, a plain fill).
+                h = d['f54']
+                if h != 0xffff and h < len(bank_imgs) and bank_imgs[h] is not None:
+                    img = knp.Image(bank_imgs[h])
+                else:
+                    img = knp.Image(d['image'])
+                key = atlas.add('f%d_%d' % (fi, d['index']), img,
+                                transparent=d['type'] == 'backdrop')
+                # backdrops are placed by their top-left corner; the bank image's
+                # hotspot is for sprites and does not apply here
+                atlas.map[key]['hx'] = atlas.map[key]['hy'] = 0
+                o['image'] = key
             elif d['type'] == 'active':
                 B = u16(b, 6)
                 o['movement'] = movement(b, 8, B)

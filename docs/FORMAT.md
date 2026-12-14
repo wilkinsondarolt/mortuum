@@ -71,10 +71,11 @@ The object definitions are followed by:
 | +42 | `u16` type. Low byte: 0 quick backdrop, 1 backdrop, 2 active, 3 text, 5 score, 7 counter. 0x0fff marks a deleted record: 62 bytes with no payload. Flag 0x100 means obstacle; 0x800 means hidden |
 | +46 | `u16` class id |
 | +50 | `u16` object index |
+| +54 | `u16` backdrop picture: an image bank handle, 0xffff for none (a plain or gradient fill). Placed by its top-left corner; the bank image's hotspot does not apply |
 | +58 | `u32` file offset of this record (an editor pointer) |
 | +62 | `u16` block size (the count includes this field), then the block |
 
-Backdrops (types 0 and 1) carry an image: 24 bytes of header plus the data.
+After the block every record carries an image (24 bytes of header plus the data). It is only the editor icon, scaled to fit 30×30; a backdrop's real picture is the bank image at +54.
 
 Offsets in the blocks below are relative to the start of the block.
 
