@@ -9,6 +9,7 @@ import { Mortuum } from '../remake/remake.js';
 import { playGame } from './brain.js';
 const assets = await loadGame('../data/');
 const game = new Mortuum(assets, document.createElement('canvas'));
+window.game = game;
 window.play = (weights, seed, minutes) => playGame(game, weights, seed, minutes);
 window.ready = true;
 </script>
