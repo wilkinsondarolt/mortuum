@@ -156,6 +156,10 @@ def read_palette(gam):
     return pal
 
 
+def icon_offset(gam):
+    return u32(gam, 0x162)
+
+
 def frame_offsets(gam):
     n = u16(gam, 0x15c)
-    return [u32(gam, 0x162 + 4 * i) for i in range(n)]
+    return [u32(gam, 0x166 + 4 * i) for i in range(n)]
