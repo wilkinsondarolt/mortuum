@@ -18,6 +18,7 @@ func _init() -> void:
 	_title_animates()
 	_hourglass()
 	_gateway_exit()
+	_game_over_stars()
 	print("all passed" if failed == 0 else "%d failed" % failed)
 	quit(1 if failed else 0)
 
@@ -219,3 +220,22 @@ func _gateway_exit() -> void:
 	while g.level == 1 and n < 1000:
 		step(g, [], 1); n += 1
 	check(g.level == 2 and n < 300, "entering an opening gate leads to the next level when it has opened (%d ticks)" % n)
+
+
+# The game-over screen's stars (87 of them) drift and wrap round the screen; the flourish plays once.
+func _game_over_stars() -> void:
+	var g := Mortuum.new(data)
+	g.persist = false
+	g.muted = true
+	g.game_over(false)
+	var stars := g.ents.filter(func(e): return e.kind.begins_with("star"))
+	var start := stars.map(func(e): return Vector2(e.x, e.y))
+	var flourish := g.count("Active object 3")
+	step(g, [], 50 * 20)
+	var moved := 0
+	var inside := true
+	for i in stars.size():
+		if Vector2(stars[i].x, stars[i].y) != start[i]: moved += 1
+		if stars[i].x < 0 or stars[i].x > 800 or stars[i].y < 0 or stars[i].y > 600: inside = false
+	check(stars.size() == 87 and moved == stars.size() and inside and flourish == 1 and g.count("Active object 3") == 0,
+		"the game-over stars drift and wrap, the flourish plays once")

@@ -400,37 +400,59 @@ func _draw_hud() -> void:
 	var score = game.defs.get("Score 1")
 	var si = _placed("Score 1")
 	if score and si:
-		var x: float = si.x
-		var digits: Array = score.score.digits
-		var s := str(game.score)
-		for i in range(s.length() - 1, -1, -1):
-			var id: String = digits[int(s[i])]
-			var im := data.image(id)
-			if im == null: continue
-			x -= im.w
-			_image(id, x + im.hx, si.y - im.h + im.hy)
+		_digits(score.score.digits, game.score, si.x, si.y)
 	_label("Level %d" % game.level, 747, 16, 14, Color("#ffe000"), HORIZONTAL_ALIGNMENT_CENTER, true)
 	_label("%d slain" % game.kills, 747, 283, 12, Color("#c0c0c0"), HORIZONTAL_ALIGNMENT_CENTER)
 
 
+# The game-over frame as the original lays it out: its own texts, digit counters and stars.
 func _draw_over() -> void:
-	var y := 40
-	_label("YOU WIN!" if game.won else "GAME OVER", 400, y + 30, 64, Color("#ff2020"), HORIZONTAL_ALIGNMENT_CENTER, true)
-	_label("Rank:", 155, y + 99, 18, Color("#800000"))
-	_label(game.rank, 390, y + 99, 18, Color("#00ff40"), HORIZONTAL_ALIGNMENT_CENTER, true)
-	_label("You made it to level %d and killed %d of your puny foes..." % [game.level, game.kills], 400, y + 140, 18, Color("#00ffff"), HORIZONTAL_ALIGNMENT_CENTER)
-	var row := func(label: String, value: int, yy: int, color := Color("#008000")) -> void:
-		_label(label, 200, yy, 20, color, HORIZONTAL_ALIGNMENT_LEFT, true)
-		_label(_commas(value), 560, yy, 20, Color("#ffff00"), HORIZONTAL_ALIGNMENT_RIGHT, true)
-	row.call("SCORE:", game.score, y + 200)
-	row.call("+ CARNAGE BONUS:", game.bonus, y + 230)
-	row.call("TOTAL SCORE:", game.total, y + 275, Color("#00ff00"))
-	_label("You got the new high score!" if game.new_high else "You didn't beat the high score of %s points!" % _commas(game.previous_high),
-		400, y + 330, 18, Color("#00ffff"), HORIZONTAL_ALIGNMENT_CENTER)
-	if game.won:
-		_paragraph("Freed from the Mortuum at last, you swiftly devastate the living world. Your enemies suffer eternal torments and the land writhes beneath your iron fist. Congratulations...",
-			400, y + 380, 620, 16, Color("#ff8080"))
-	if game.t > 1000: _label("Press SPACE to continue", 400, 575, 20, Color("#ffff00"), HORIZONTAL_ALIGNMENT_CENTER, true)
+	for e in game.ents:
+		if e.dead: continue
+		var id: String = e.image()
+		if id != "": _image(id, e.x, e.y)
+	var fr := data.frame(1)
+	for inst in fr.instances:
+		var def = fr.objects[int(inst.def)]
+		if def == null or not GameData.placed(inst): continue
+		if def.type == "text":
+			var first := String(def.text.paragraphs[0].text)
+			var at: Dictionary = inst
+			if int(def.type_raw) & 0x800:      # hidden: only the winner's texts, moved into view
+				if not game.won: continue
+				at = inst.duplicate()
+				if first.begins_with("Freed"): at.x = 82; at.y = 428
+				elif first.begins_with("If you"): at.x = 22; at.y = 518
+			var para := 0
+			if first == "GAME OVER" and game.won: para = 1
+			elif first.begins_with("You didn't beat") and game.new_high: para = 1
+			elif first.begins_with("NECROMORON"): para = game.rank_paragraph
+			_knp_text(def, at, para)
+		elif def.type == "counter" or def.type == "score":
+			var value := -1
+			match String(def.name).strip_edges():
+				"level": value = game.level
+				"body count": value = game.kills
+				"previous score": value = game.score
+				"carnage bonus": value = game.bonus
+				"total score": value = game.total
+				"high score": value = game.total if game.new_high else game.previous_high
+			if value < 0: continue
+			var digits: Array = def.score.digits if def.type == "score" else def.counter.frames
+			_digits(digits, value, inst.x, inst.y)
+
+
+# A number in digit images, its right edge at x and its bottom at y (as the HUD score).
+func _digits(digits: Array, value: int, x: float, y: float) -> void:
+	var s := str(value)
+	for i in range(s.length() - 1, -1, -1):
+		var k := 10 if s[i] == "-" else int(s[i])     # digits are 0-9, then minus
+		if k >= digits.size(): continue
+		var id: String = digits[k]
+		var im := data.image(id)
+		if im == null: continue
+		x -= im.w
+		_image(id, x + im.hx, y - im.h + im.hy)
 
 
 func _draw_help() -> void:
@@ -506,7 +528,10 @@ func _knp_text(def: Dictionary, inst: Dictionary, paragraph := 0, color = null) 
 	var size := absi(int(fd.height)) if int(fd.height) else 14
 	var face := "Courier New" if "Courier" in String(fd.face) else "Times New Roman" if "Times" in String(fd.face) else "Arial"
 	var font := _font(face, int(fd.weight) >= 700, bool(fd.get("italic", 0)))
-	var col := GameData.colorref(int(p.color) if color == null else color)
+	# Later paragraphs all store the same navy, a default that is never shown: the text keeps
+	# its object's colour (paragraph 0's) unless an event set another.
+	var c := int(p.color) if paragraph == 0 or int(p.color) != 0x800000 else int(ps[0].color)
+	var col := GameData.colorref(c if color == null else color)
 	var w := GameData.extra_le(inst, 10, 2)
 	if w == 0: w = 200
 	# Bit 0 of def.text.unk is set on every text, yet the original draws them all left-aligned

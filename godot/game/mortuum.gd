@@ -137,6 +137,7 @@ var total := 0
 var new_high := false
 var previous_high := 0
 var rank := ""
+var rank_paragraph := 0             # which paragraph of the game-over rank text: 0 NECROMORON ... 9
 
 
 static func _static_init() -> void:
@@ -287,9 +288,21 @@ func game_over(did_win: bool) -> void:
 		if persist:
 			var f := FileAccess.open(HIGH_SCORE_FILE, FileAccess.WRITE)
 			if f: f.store_string(str(total))
-	for r in RANKS:
-		if total > r[0]:
-			rank = r[1]; break
+	for i in RANKS.size():
+		if total > RANKS[i][0]:
+			rank = RANKS[i][1]; rank_paragraph = RANKS.size() - 1 - i; break
+	# the stars and the one-shot flourish the original's game-over frame places
+	defs = data.defs(1)
+	ents = []
+	by_kind = {}
+	var fr := data.frame(1)
+	for inst in fr.instances:
+		if not GameData.placed(inst): continue
+		var def = fr.objects[int(inst.def)]
+		if def == null or def.type != "active": continue
+		if inst.x < -20 or inst.y < -20 or inst.x > 820 or inst.y > 620: continue
+		add(def.name.strip_edges(), inst.x, inst.y)
+	if won: sound("crowdchr")
 
 
 # --- entities ---
@@ -627,8 +640,35 @@ func title_sprites() -> Array:
 
 
 func _update_over() -> void:
-	if t > 1000 and (hit("Space") or hit("Enter")): title()
+	if t > 1000 and (hit("Space") or hit("Enter")):
+		title(); return
+	# Stars drift, and wrap round at the edges with a new speed; the fast ones (star3) come
+	# back heading inward (the original's events 15-34).
+	for e in ents:
+		if e.dead: continue
+		e.glide()
+		var side := 0
+		if e.x < 0: e.x += 800; side = 1
+		elif e.x > 800: e.x -= 800; side = 2
+		if e.y < 0: e.y += 600; side = 4
+		elif e.y > 600: e.y -= 600; side = 8
+		if side:
+			match e.kind:
+				"star1": e.speed = rand(30) + 5
+				"star2": if side != 2: e.speed = rand(10) + 3
+				"star3":
+					e.speed = rand(30) + 50
+					e.dir = random_dir_from_mask(self, {1: 0x00fffe00, 2: 0xfe0000ff, 4: 0x0000fffe, 8: 0x0000fffe}[side])
+		e.animate()
+		if e.kind == "Active object 3" and e.finished >= 0: e.dead = true
+	ents = ents.filter(func(e): return not e.dead)
+	# the original's sound build-up
+	if t == 1000 or (t > 1000 and every(2600)): sound("ominous")
 	if t > 5000 and every(6000): sound("foghorn")
+	if t > 12000 and every(7200): sound("spell2")
+	if t > 20000 and every(3500): sound("ball8")
+	if t > 26000 and every(4770): sound("fluxboil")
+	if t > 40000 and every(2000): sound("hit4")
 
 
 func _update_level() -> void:
