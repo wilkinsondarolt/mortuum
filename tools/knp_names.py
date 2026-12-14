@@ -23,7 +23,7 @@ CONDITIONS = {
     (-6, -6): 'MouseClickedInZone',
     (-7, -3): 'CompareLives',
     (2, -2): 'CompareObjectCount',
-    (2, -3): 'BackdropCollisionDefault?',  # editor-generated, always paired with no action
+    (2, -3): 'NoneLeft',
     (2, -6): 'Bouncing?',
     (2, -7): 'MovementStopped?',
     (2, -11): 'EnteringPlayfield',

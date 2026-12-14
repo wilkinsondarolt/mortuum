@@ -1476,7 +1476,7 @@ Events:
       DO   Create.CreateObject(Explosion 3 at enemy spell+(0,0))  [-5/0]
 
  520  IF   Timer.Every(5.00s)  [-4/-4]
-      AND  magician.BackdropCollisionDefault?()  [2/-3]
+      AND  magician.NoneLeft()  [2/-3]
       AND  teleporter.CompareObjectCount(= 0)  [2/-2]
       AND  Special.Once?()  [-1/-6]
       DO   VICTORY! FREE AT LA....SetPosition((77,198))  [3/1]

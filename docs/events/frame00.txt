@@ -230,7 +230,7 @@ Events:
   59  IF   fireball.BackdropCollision()  [2/-17]
       DO   fireball.Stop()  [2/6]
 
-  60  IF   fireball.BackdropCollisionDefault?()  [2/-3]
+  60  IF   fireball.NoneLeft()  [2/-3]
       DO   Active object 1.SetValueB(0)  [2/37]
 
   62  IF   Timer.Every(9.00s)  [-4/-4]
