@@ -264,6 +264,8 @@ export class Mortuum {
     this.swingAcc = 0;        // momentum until the next step of the swing
     this.turnPower = 0;       // body rotation added to a swing, -10..10
     this.hitLock = 0;
+    this.controlsBack = 0;    // times on the level clock, which starts again at 0
+    this.glowUntil = 0;
     this.messages = [];
     this.victory = false;
 
@@ -383,6 +385,20 @@ export class Mortuum {
         if (this.obstacle[row + x] && mask[mrow + x]) return true;
     }
     return false;
+  }
+
+  // How many of the thing's pixels are in a wall or off the arena.
+  wallOverlap(s) {
+    const b = s.bbox();
+    if (!b) return 0;
+    const mask = this.assets.mask(b.id);
+    let n = 0;
+    for (let y = b.y1; y < b.y2; y++) {
+      const row = y * 800, mrow = (y - b.y1) * b.im.w - b.x1, offY = y < FIELD.y1 || y >= FIELD.y2;
+      for (let x = b.x1; x < b.x2; x++)
+        if (mask[mrow + x] && (offY || x < FIELD.x1 || x >= FIELD.x2 || this.obstacle[row + x])) n++;
+    }
+    return n;
   }
 
   touch(a, b) {
@@ -534,7 +550,13 @@ export class Mortuum {
       const ox = b.x, oy = b.y, s = r.reverse ? -1 : 1;
       b.x += s * COS[b.dir] * b.speed / 8;
       b.y += s * SIN[b.dir] * b.speed / 8;
-      if (this.hitsWall(b) || this.all('door').some(d => this.touch(b, d))) { b.x = ox; b.y = oy; b.speed = 0; }
+      // Turning swaps in a rotated image whose mask can reach into a wall, so the body may already
+      // overlap one before it moves. Refuse only moves that dig deeper, or it is stuck for good.
+      const nx = b.x, ny = b.y, doorAt = () => this.all('door').some(d => this.touch(b, d));
+      const now = this.wallOverlap(b), wasDoor = (b.x = ox, b.y = oy, doorAt());
+      const before = now ? this.wallOverlap(b) : 0;
+      b.x = nx; b.y = ny;
+      if (now > before || (!wasDoor && doorAt())) { b.x = ox; b.y = oy; b.speed = 0; }
     }
     // turning while swinging adds force to the blow
     if (left && this.every(80) && this.turnPower < 10) this.turnPower++;
