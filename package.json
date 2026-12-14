@@ -4,7 +4,8 @@
   "type": "module",
   "scripts": {
     "export": "python3 tools/export.py original/drive_c/MORTUUM web/data",
-    "serve": "python3 -m http.server 8642 -d web"
+    "serve": "python3 -m http.server 8642 -d web",
+    "evolve": "node tools/evolve.mjs"
   },
   "devDependencies": {
     "playwright": "^1.66.0"

@@ -25,6 +25,18 @@ window.game = game;
 if (params.has('level')) game.newGame(+params.get('level'));
 const cover = document.getElementById('start');
 if (params.has('autostart')) cover.remove();
+// ?ai: the evolved AI plays (see tools/evolve.mjs); ?ai=file.json picks another saved brain
+if (params.has('ai')) {
+  const { Brain, applyKeys } = await import('../ai/brain.js');
+  const saved = await (await fetch('../ai/' + (params.get('ai') || 'best.json'), { cache: 'no-store' })).json();
+  const brain = new Brain(saved.weights), keys = new Set(), update = game.update.bind(game);
+  game.update = () => {
+    if (game.scene === 'title' || (game.scene === 'over' && game.t > 6000)) { game.newGame(+params.get('level') || 1); return; }
+    if (game.scene === 'level' && !game.paused && !game.help) { brain.drive(game, keys); applyKeys(game, keys); }
+    update();
+  };
+  document.title = `Mortuum: AI from generation ${saved.generation}`;
+}
 cover.addEventListener('click', async () => { cover.remove(); await game.assets.initAudio(); });
 </script>
 </body>

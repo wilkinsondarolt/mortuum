@@ -22,6 +22,22 @@ You need the original game first (see below). Then:
 To play the original in DOSBox-X instead (`brew install dosbox-x`), run
 `tools/play-original.sh`.
 
+## An AI that learns to play
+
+`npm run evolve` evolves a small neural network that plays the remake. Each brain sees the
+nearest enemies, missiles, souls and gateways relative to where it is facing, plus walls,
+its sword, health, souls and spell. It answers with the keys: drive, turn, swing, cast and
+next spell. Every generation, each brain plays the same few games headless in Chromium,
+hundreds of times faster than real time. The best brains carry over, and the rest are
+replaced by mixed and mutated copies of good ones.
+
+- `web/ai/brain.js`: senses, network and controls, shared by training and watching
+- `web/ai/train.html`: the worker page the trainer drives
+- `tools/evolve.mjs`: the genetic algorithm. Options: `--gens`, `--pop`, `--seeds`,
+  `--workers`, `--minutes`, `--fresh`. It resumes from `web/ai/best.json` unless you
+  pass `--fresh`.
+- Watch the best brain so far at `remake/index.html?ai` (add `&level=N` to start further in).
+
 ## Getting the original
 
 Download it from https://www.old-games.com/download/10419/mortuum ("Easy Setup", 19.1 MB) into
