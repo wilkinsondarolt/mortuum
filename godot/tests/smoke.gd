@@ -20,6 +20,7 @@ func _init() -> void:
 	_gateway_exit()
 	_game_over_stars()
 	_run_while_dying()
+	_voices()
 	print("all passed" if failed == 0 else "%d failed" % failed)
 	quit(1 if failed else 0)
 
@@ -52,6 +53,14 @@ func clear_enemies(g: Mortuum) -> void:
 	for e in g.enemies(): e.dead = true
 
 
+# Keep enemies away and the body healthy, so only the walls matter. (Spawning goes on.)
+func calm(g: Mortuum) -> void:
+	for e in g.enemies(): e.dead = true
+	for n in g.all("nascent"): n.dead = true
+	for p in g.all("enemy spell") + g.all("enemy spell 2") + g.all("crossbow bolt"): p.dead = true
+	g.life = 1
+
+
 # Drive into each corner, grind against it while turning, then it must still be able to get away.
 func _corners() -> void:
 	var stuck := 0
@@ -60,12 +69,15 @@ func _corners() -> void:
 		clear_enemies(g)
 		var b := g.body
 		b.dir = [4, 12, 20, 28][trial % 4]
-		step(g, ["ArrowUp"], 600)
+		for i in 6:
+			calm(g); step(g, ["ArrowUp"], 100)
+		calm(g)
 		step(g, ["ArrowUp", "ArrowLeft" if trial % 8 < 4 else "ArrowRight"], 30 + (trial * 7) % 60)
 		var sx := b.x
 		var sy := b.y
 		var away := 0.0
 		for t in 32:
+			calm(g)
 			step(g, ["ArrowLeft"], 12); step(g, ["ArrowUp"], 50)
 			step(g, [], 3); step(g, ["ArrowDown"], 50); step(g, [], 3)
 			away = max(away, Vector2(b.x - sx, b.y - sy).length())
@@ -256,3 +268,30 @@ func _run_while_dying() -> void:
 	var moved := Vector2(b.x, b.y).distance_to(at)
 	step(g, [], 50 * 6)
 	check(dying and moved > 20 and g.body == null, "you can run around while dying (%.0f px), then the body bursts" % moved)
+
+
+# Enemies shout now and then, wizards mutter, and a slain wizard says its last word.
+func _voices() -> void:
+	var w = JSON.parse_string(FileAccess.get_file_as_string("res://ai/best.json")).weights if FileAccess.file_exists("res://ai/best.json") else []
+	var brain := Brain.new(w)
+	var heard := {}
+	for lvl in [3, 6]:
+		var g := level(lvl, lvl)
+		g.muted = false
+		var keys := {}
+		for i in 50 * 90:
+			if g.scene != "level": break
+			g.life = 1
+			if g.body: brain.drive(g, keys)
+			Brain.apply_keys(g, keys)
+			g.update()
+			for snd in g.sounds: heard[snd] = true
+			g.sounds.clear()
+		var m := g.add("magician", 300, 300)
+		g.kill(m)
+		for snd in g.sounds: heard["last word: " + snd] = true
+	var spear := ["diehell", "gethim", "dontlet", "watchout", "surround"].any(func(n): return heard.has(n))
+	var bow := ["die", "hesmine", "hold"].any(func(n): return heard.has(n))
+	var wiz := heard.has("omn") or heard.has("sanctos")
+	check(spear and bow and wiz and heard.has("last word: diehell"),
+		"spearmen, crossbowmen and wizards shout; a wizard dies saying diehell (%s)" % [[spear, bow, wiz]])

@@ -840,7 +840,7 @@ func _update_sword() -> void:
 		break
 	for bolt in all("crossbow bolt"):
 		if swing_speed > 6 and touch(s, bolt):
-			bolt.dead = true; sound("ball8")
+			bolt.dead = true; sound("click3")   # sample 11; the event's stale name says "ball8"
 	for a in all("angel"):
 		if swing_speed > 3 and not a.slain and touch(s, a):
 			a.slain = t; sound("axehit"); bounce(a)
@@ -894,7 +894,9 @@ func kill(en: Ent, how := "blade") -> void:
 	var k: Dictionary = ENEMIES[en.kind]
 	score += k.score
 	kills += 1
-	sound(["aiiee", "damn", "glack", "uff", "koff", "screech"][rand(6)])
+	# a wizard's last word is sample 21 ("diehell"; the event calls it "no", a name the sound
+	# bank no longer has); the others scream
+	sound("diehell" if en.kind == "magician" else ["aiiee", "damn", "glack", "uff", "koff", "screech"][rand(6)])
 	for i in 6:
 		var sh := fx("shrapnel", en.x + rand(5) - 2, en.y + rand(5) - 2)
 		if sh:
@@ -1137,6 +1139,7 @@ func _update_enemies() -> void:
 			bounce(en)
 			b.speed = 0
 		unstick(en)
+	_voices()
 	for tp in all("teleporter"):
 		var ox := tp.x
 		var oy := tp.y
@@ -1165,6 +1168,32 @@ func _update_enemies() -> void:
 			a.struck = true
 			hurt(2, dir_to(a.x, a.y, b.x, b.y))
 		if t - a.born > 3000 and outside(a): a.dead = true
+
+
+# Now and then one of them stops to shout (the original's events 650, 651 and 658): spearmen
+# every second, crossbowmen every 1.33 s once 15 s have passed, wizards every 3 s, each the
+# likelier the more of them there are. A wizard's mutterings come with its casting gesture.
+func _voices() -> void:
+	if body == null or dying: return
+	var pick := func(kind: String, chance_of: int) -> Ent:
+		var l := all(kind).filter(func(e): return e.stun == 0 and e.cast == 0 and not e.playing(12) and not e.playing(13))
+		if l.is_empty() or count(kind) <= rand(chance_of): return null
+		return l[rand(l.size())]
+	if every(1000):
+		var sp: Ent = pick.call("spearman", 16)
+		if sp:
+			sp.force(13); sp.stun = 6 * 80; sp.dir = random_dir_from_mask(self, FOUR_WAYS)
+			sound(["diehell", "gethim", "dontlet", "watchout", "surround"][rand(5)])
+	if every(1330) and t > 15000:
+		var cb: Ent = pick.call("crossbowman", 16)
+		if cb:
+			cb.force(13); cb.stun = 3 * 80
+			sound(["die", "hesmine", "hold"][rand(3)])
+	if every(3000):
+		var mg: Ent = pick.call("magician", 6)
+		if mg:
+			mg.force(12)
+			sound("omn" if rand(2) else "sanctos")
 
 
 # Spearmen wander, grow bolder as you come near, then charge.

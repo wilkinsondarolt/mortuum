@@ -286,21 +286,9 @@ static func _first_frame(def: Dictionary) -> String:
 	return ""
 
 
-static func _z(s: Ent) -> int:
-	match s.kind:
-		"door": return 0
-		"blood splat": return 1
-		"soul", "Potion": return 2
-		"body": return 5
-		"sword": return 6
-		"skull": return 7
-		"Explode", "Explosion 3", "flash": return 8
-	return 4
-
-
 func _draw_level() -> void:
+	# in the order things were made, as the original draws them: later ones on top
 	var list := game.ents.filter(func(e): return not e.dead and not e.hidden)
-	list.sort_custom(func(a, b): return _z(a) < _z(b))
 	for s in list:
 		var id: String = s.image()
 		if id == "": continue
