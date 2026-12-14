@@ -1,0 +1,170 @@
+# One level's crypt in 3D: the 1995 level picture on the floor, its obstacles raised into stone
+# blocks textured with the same picture, the doors enemies come out of, and the light.
+class_name Arena
+extends Node3D
+
+const WALL_H := 2.6
+const SIZE := Vector2(GameData.ARENA_W * GameData.PX, GameData.ARENA_H * GameData.PX)   # 43.4 x 37.5
+
+var grid: Dictionary
+var cell := GameData.CELL * GameData.PX
+var doors: Array = []          # [{ pos: Vector3 (in front of it, on open floor), facing: Vector3 }]
+var center := Vector3(SIZE.x / 2, 0, SIZE.y / 2)
+
+
+func build(data: GameData, level: int) -> void:
+	grid = data.grid(level)
+	var tex := ImageTexture.create_from_image(data.background(level))
+
+	# the floor, with the level's picture
+	var floor_mat := StandardMaterial3D.new()
+	floor_mat.albedo_texture = tex
+	floor_mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST_WITH_MIPMAPS
+	floor_mat.roughness = 0.95
+	var plane := PlaneMesh.new()
+	plane.size = SIZE
+	var fl := Models.part(self, plane, floor_mat, Vector3(SIZE.x / 2, 0, SIZE.y / 2))
+	fl.name = "Floor"
+
+	var body := StaticBody3D.new()
+	body.name = "Walls"
+	add_child(body)
+	_box_collider(body, Vector3(SIZE.x / 2, -0.5, SIZE.y / 2), Vector3(SIZE.x + 4, 1, SIZE.y + 4))   # floor
+	# the arena's rim, in case the picture leaves a gap
+	for r in [[Vector3(SIZE.x / 2, 2, -0.5), Vector3(SIZE.x + 2, 4, 1)], [Vector3(SIZE.x / 2, 2, SIZE.y + 0.5), Vector3(SIZE.x + 2, 4, 1)],
+			[Vector3(-0.5, 2, SIZE.y / 2), Vector3(1, 4, SIZE.y + 2)], [Vector3(SIZE.x + 0.5, 2, SIZE.y / 2), Vector3(1, 4, SIZE.y + 2)]]:
+		_box_collider(body, r[0], r[1])
+
+	# walls: the obstacle grid merged into as few blocks as it takes, wearing the level's picture
+	var wall_mat := StandardMaterial3D.new()
+	wall_mat.albedo_texture = tex
+	wall_mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST_WITH_MIPMAPS
+	wall_mat.uv1_triplanar = true
+	wall_mat.uv1_world_triplanar = true
+	wall_mat.uv1_scale = Vector3(1.0 / SIZE.x, 1.0 / SIZE.y, 1.0 / SIZE.y)
+	wall_mat.albedo_color = Color(0.85, 0.85, 0.85)
+	wall_mat.roughness = 0.9
+	for r in _rects():
+		var size := Vector3(r.size.x * cell, WALL_H, r.size.y * cell)
+		var pos := Vector3((r.position.x + r.size.x / 2.0) * cell, WALL_H / 2, (r.position.y + r.size.y / 2.0) * cell)
+		Models.part(self, Models.box(size.x, size.y, size.z), wall_mat, pos)
+		_box_collider(body, pos, size)
+
+	# doors stand where the level placed them; enemies step out onto the nearest open floor
+	for a in data.actives(level):
+		if a[0] != "door": continue
+		var at: Vector3 = a[1]
+		var facing := (center - at)
+		facing = Vector3(signf(facing.x), 0, 0) if absf(facing.x) / SIZE.x > absf(facing.z) / SIZE.y else Vector3(0, 0, signf(facing.z))
+		var d := Models.door()
+		add_child(d)
+		d.position = Vector3(clampf(at.x, 1, SIZE.x - 1), 0, clampf(at.z, 0.3, SIZE.y - 0.3))
+		d.look_at(d.position + facing, Vector3.UP)
+		var light := OmniLight3D.new()
+		light.light_color = Color("#ff40ff")
+		light.light_energy = 1.6
+		light.omni_range = 5
+		light.position = d.position + facing * 0.8 + Vector3(0, 1.6, 0)
+		add_child(light)
+		var spot := d.position
+		for i in 40:
+			spot += facing * 0.25
+			if not blocked(spot, 0.6): break
+		doors.append({ pos = spot + facing * 0.8, facing = facing, node = d })
+
+	_lights()
+
+
+func _box_collider(body: StaticBody3D, pos: Vector3, size: Vector3) -> void:
+	var cs := CollisionShape3D.new()
+	var shape := BoxShape3D.new()
+	shape.size = size
+	cs.shape = shape
+	cs.position = pos
+	body.add_child(cs)
+
+
+# Greedy rectangles over the solid cells: runs along rows, grown downwards while they match.
+func _rects() -> Array[Rect2i]:
+	var gw: int = grid.w
+	var gh: int = grid.h
+	var used := PackedByteArray()
+	used.resize(gw * gh)
+	var out: Array[Rect2i] = []
+	for y in gh:
+		var x := 0
+		while x < gw:
+			if not grid.solid[y * gw + x] or used[y * gw + x]:
+				x += 1; continue
+			var w := 0
+			while x + w < gw and grid.solid[y * gw + x + w] and not used[y * gw + x + w]: w += 1
+			var h := 1
+			while y + h < gh:
+				var ok := true
+				for i in w:
+					if not grid.solid[(y + h) * gw + x + i] or used[(y + h) * gw + x + i]:
+						ok = false; break
+				if not ok: break
+				h += 1
+			for j in h:
+				for i in w: used[(y + j) * gw + x + i] = 1
+			out.append(Rect2i(x, y, w, h))
+			x += w
+	return out
+
+
+func _lights() -> void:
+	var env := Environment.new()
+	env.background_mode = Environment.BG_COLOR
+	env.background_color = Color("#050308")
+	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	env.ambient_light_color = Color("#4a3a50")
+	env.ambient_light_energy = 0.9
+	env.fog_enabled = true
+	env.fog_light_color = Color("#1a0c18")
+	env.fog_density = 0.012
+	env.glow_enabled = true
+	env.glow_intensity = 0.8
+	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
+	var we := WorldEnvironment.new()
+	we.environment = env
+	add_child(we)
+	var moon := DirectionalLight3D.new()
+	moon.light_color = Color("#c8b8e0")
+	moon.light_energy = 0.9
+	moon.shadow_enabled = true
+	moon.rotation_degrees = Vector3(-60, 30, 0)
+	add_child(moon)
+
+
+# --- questions about the floor plan ---
+
+func is_wall(p: Vector3) -> bool:
+	var cx := floori(p.x / cell)
+	var cy := floori(p.z / cell)
+	if cx < 0 or cy < 0 or cx >= grid.w or cy >= grid.h: return true
+	return grid.solid[cy * grid.w + cx] == 1
+
+
+# Is a circle of radius r around p on a wall, or out of the arena?
+func blocked(p: Vector3, r: float) -> bool:
+	for o in [Vector3.ZERO, Vector3(r, 0, 0), Vector3(-r, 0, 0), Vector3(0, 0, r), Vector3(0, 0, -r),
+			Vector3(r, 0, r) * 0.7, Vector3(-r, 0, r) * 0.7, Vector3(r, 0, -r) * 0.7, Vector3(-r, 0, -r) * 0.7]:
+		if is_wall(p + o): return true
+	return false
+
+
+# Can something at a see something at b, over the floor plan?
+func clear_line(a: Vector3, b: Vector3) -> bool:
+	var d := Vector3(b.x - a.x, 0, b.z - a.z)
+	var steps := int(d.length() / (cell * 0.5)) + 1
+	for i in steps + 1:
+		if is_wall(a + d * (float(i) / steps)): return false
+	return true
+
+
+func random_open(rng: RandomNumberGenerator, r := 0.6, away_from := Vector3(-100, 0, -100), min_dist := 0.0) -> Vector3:
+	for i in 200:
+		var p := Vector3(rng.randf_range(2, SIZE.x - 2), 0, rng.randf_range(2, SIZE.y - 2))
+		if not blocked(p, r) and Vector2(p.x - away_from.x, p.z - away_from.z).length() >= min_dist: return p
+	return center

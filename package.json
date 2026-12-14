@@ -7,6 +7,8 @@
     "serve": "python3 -m http.server 8642 -d web",
     "remake": "[ -d godot/.godot ] || ${GODOT:-godot} --headless --path godot --import >/dev/null 2>&1; ${GODOT:-godot} --path godot --",
     "test": "[ -d godot/.godot ] || ${GODOT:-godot} --headless --path godot --import >/dev/null 2>&1; ${GODOT:-godot} --headless --path godot --script res://tests/smoke.gd",
+    "remake3d": "[ -d godot3d/.godot ] || ${GODOT:-godot} --headless --path godot3d --import >/dev/null 2>&1; ${GODOT:-godot} --path godot3d --",
+    "test3d": "[ -d godot3d/.godot ] || ${GODOT:-godot} --headless --path godot3d --import >/dev/null 2>&1; ${GODOT:-godot} --headless --path godot3d --fixed-fps 60 -- --selftest",
     "evolve": "node tools/evolve.mjs"
   },
   "devDependencies": {
