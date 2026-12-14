@@ -2,16 +2,17 @@
 //
 // Every generation, each brain in the population plays the same few games (same random seeds);
 // the best survive unchanged, the rest are replaced by mixed and mutated copies of good ones.
-// Games run headless in Chromium pages, several at once, far faster than real time.
+// Games run in headless Godot workers (godot/ai/brain.gd), several at once, far faster than real
+// time: each worker reads one game per line on stdin and answers with a RESULT line.
 //
 // usage: node tools/evolve.mjs [--gens 200] [--pop 80] [--seeds 4] [--workers 9] [--minutes 15] [--fresh]
-// The best brain so far is saved to web/ai/best.json; watch it at remake/index.html?ai
-import { chromium } from 'playwright';
-import http from 'node:http';
+// The best brain so far is saved to godot/ai/best.json; watch it with `npm run remake -- --ai`.
+// Set GODOT to the Godot 4 binary if it is not on your PATH as `godot`.
+import { spawn, spawnSync } from 'node:child_process';
+import readline from 'node:readline';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { WEIGHTS, GENES } from '../web/ai/brain.js';
 
 const arg = (name, dflt) => {
   const i = process.argv.indexOf('--' + name);
@@ -22,57 +23,77 @@ const WORKERS = arg('workers', Math.max(1, os.cpus().length - 1)), MINUTES = arg
 const ELITE = Math.max(2, Math.round(POP / 12));
 
 const here = path.dirname(new URL(import.meta.url).pathname);
-const root = path.resolve(here, '../web');
-const bestFile = path.join(root, 'ai/best.json');
-const historyFile = path.join(root, 'ai/history.json');
+const project = path.resolve(here, '../godot');
+const bestFile = path.join(project, 'ai/best.json');
+const historyFile = path.join(project, 'ai/history.json');
+const GODOT = process.env.GODOT || 'godot';
 
 // --- fitness: how far it got matters most, then the game's own total, then staying alive ---
 const fitnessOf = r => (r.level - 1) * 25000 + (r.won ? 100000 : 0) + r.total + r.seconds * 3 + Math.min(r.gates, r.level) * 3000 + r.maxSoul * 20 + r.souls * 300;
 
 // --- random numbers for the evolution itself ---
 const gauss = () => Math.sqrt(-2 * Math.log(1 - Math.random())) * Math.cos(2 * Math.PI * Math.random());
-const randomBrain = () => Array.from({ length: WEIGHTS }, () => Math.random() * 2 - 1);   // genes live in -1..1
 
 function child(a, b, rate, size) {
-  const w = new Array(WEIGHTS);
-  for (let i = 0; i < WEIGHTS; i++) {
+  const w = new Array(a.length);
+  for (let i = 0; i < a.length; i++) {
     w[i] = Math.random() < 0.5 ? a[i] : b[i];
     if (Math.random() < rate) w[i] = Math.max(-1, Math.min(1, w[i] + gauss() * size));
   }
   return w;
 }
 
-// --- a tiny static server for the web folder ---
-const types = { '.html': 'text/html', '.js': 'text/javascript', '.json': 'application/json', '.png': 'image/png', '.wav': 'audio/wav' };
-const server = http.createServer((req, res) => {
-  const p = path.join(root, decodeURIComponent(new URL(req.url, 'http://x').pathname));
-  if (!p.startsWith(root) || !fs.existsSync(p) || fs.statSync(p).isDirectory()) { res.writeHead(404); return res.end(); }
-  res.writeHead(200, { 'content-type': types[path.extname(p)] || 'application/octet-stream' });
-  fs.createReadStream(p).pipe(res);
-}).listen(0);
-const port = server.address().port;
+// --- Godot workers ---
+// Scripts find each other's class names through the import cache, which a fresh checkout lacks.
+if (!fs.existsSync(path.join(project, '.godot'))) {
+  console.log('importing the Godot project once…');
+  spawnSync(GODOT, ['--headless', '--path', project, '--import'], { stdio: 'ignore' });
+}
 
-const exe = process.env.CHROME || `${process.env.HOME}/Library/Caches/ms-playwright/chromium_headless_shell-1228/chrome-headless-shell-mac-arm64/chrome-headless-shell`;
-const browser = await chromium.launch(fs.existsSync(exe) ? { executablePath: exe } : {});
-const pages = await Promise.all(Array.from({ length: WORKERS }, async () => {
-  const ctx = await browser.newContext();     // its own process, so the workers really run in parallel
-  const pg = await ctx.newPage();
-  pg.on('pageerror', e => console.error('page error:', e.message));
-  await pg.goto(`http://localhost:${port}/ai/train.html`);
-  await pg.waitForFunction(() => window.ready);
-  return pg;
-}));
+function startWorker() {
+  const proc = spawn(GODOT, ['--headless', '--path', project, '--', '--train'], { stdio: ['pipe', 'pipe', 'pipe'] });
+  const waiting = new Map();
+  let errors = '', onReady;
+  const ready = new Promise((res, rej) => {
+    onReady = res;
+    proc.on('error', e => rej(new Error(`could not start ${GODOT}: ${e.message} (set GODOT to the Godot 4 binary)`)));
+    proc.on('exit', code => rej(new Error(`a Godot worker exited (${code}) before it was ready:\n${errors}`)));
+  });
+  proc.stderr.on('data', d => { errors += d; });
+  readline.createInterface({ input: proc.stdout }).on('line', line => {
+    if (line.startsWith('READY ')) onReady(JSON.parse(line.slice(6)));
+    else if (line.startsWith('RESULT ')) {
+      const r = JSON.parse(line.slice(7));
+      waiting.get(r.id)?.(r);
+      waiting.delete(r.id);
+    }
+  });
+  let next = 0;
+  return {
+    ready,
+    play(w, s, m) {
+      const id = next++;
+      return new Promise(res => { waiting.set(id, res); proc.stdin.write(JSON.stringify({ id, w, s, m }) + '\n'); });
+    },
+    stop() { proc.stdin.end('quit\n'); },
+  };
+}
 
-// run every (brain, seed) game, spreading them over the worker pages
+const workers = Array.from({ length: WORKERS }, startWorker);
+const GENES = (await Promise.all(workers.map(w => w.ready)))[0];
+const WEIGHTS = GENES.length;
+const randomBrain = () => Array.from({ length: WEIGHTS }, () => Math.random() * 2 - 1);   // genes live in -1..1
+
+// run every (brain, seed) game, spreading them over the workers
 async function evaluate(population, seeds) {
   const jobs = [];
   population.forEach((w, i) => seeds.forEach(s => jobs.push({ i, w, s })));
   const results = population.map(() => []);
   let next = 0;
-  await Promise.all(pages.map(async pg => {
+  await Promise.all(workers.map(async wk => {
     while (next < jobs.length) {
       const { i, w, s } = jobs[next++];
-      results[i].push(await pg.evaluate(([w, s, m]) => window.play(w, s, m), [w, s, MINUTES]));
+      results[i].push(await wk.play(w, s, MINUTES));
     }
   }));
   return results.map(rs => ({
@@ -129,5 +150,4 @@ for (let gen = gen0; gen < gen0 + GENS && !stop; gen++) {
   population = next;
 }
 
-await browser.close();
-server.close();
+for (const w of workers) w.stop();

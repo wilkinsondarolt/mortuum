@@ -1,42 +1,51 @@
 # Mortuum
 
 *Mortuum* (Jason Kapalka, 1995) is a freeware Klik & Play game for Windows 3.1. This project
-reverse engineers it so it can be played in a modern browser, in two ways:
+reverse engineers it so it can be played today, in two ways:
 
-- **`web/player/`** runs the original game file as is. It is a Klik & Play runtime written in
-  JavaScript that reads the frames, objects and events of `MORT10.GAM`.
-- **`web/remake/`** is a hand-written version. It uses the same art, sounds and level layouts,
-  but the rules are reimplemented directly from the decoded event lists. It adds pause, a help
-  screen, a saved high score, a level select and a skippable intro.
-
-`web/index.html` lets you choose between the two.
+- **`web/player/`** runs the original game file as is, in the browser. It is a Klik & Play
+  runtime written in JavaScript that reads the frames, objects and events of `MORT10.GAM`.
+- **`godot/`** is a hand-written remake in Godot 4. It uses the same art, sounds and level
+  layouts, but the rules are reimplemented directly from the decoded event lists. It adds pause,
+  a help screen, a saved high score, a level select and a skippable intro.
 
 ## Running it
 
 You need the original game first (see below). Then:
 
     npm install
-    npm run export      # writes web/data/ (game.json, image atlas, sounds)
+    npm run export      # writes web/data/ (game.json, image atlas, sounds), which both versions read
+
+The original, in the browser:
+
     npm run serve       # http://localhost:8642
+
+The remake needs [Godot 4](https://godotengine.org/) (tested with 4.7) as `godot` on your PATH,
+or set `GODOT` to its binary:
+
+    npm run remake                  # add -- --level N to start further in
+    npm test                        # quick headless checks of the rules
+
+You can also open `godot/` in the Godot editor. The remake reads `web/data/` from next to the
+project; `--data DIR` or `MORTUUM_DATA` point it elsewhere.
 
 To play the original in DOSBox-X instead (`brew install dosbox-x`), run
 `tools/play-original.sh`.
 
 ## An AI that learns to play
 
-`npm run evolve` evolves a small neural network that plays the remake. Each brain sees the
-nearest enemies, missiles, souls and gateways relative to where it is facing, plus walls,
-its sword, health, souls and spell. It answers with the keys: drive, turn, swing, cast and
-next spell. Every generation, each brain plays the same few games headless in Chromium,
-hundreds of times faster than real time. The best brains carry over, and the rest are
-replaced by mixed and mutated copies of good ones.
+`npm run evolve` evolves an AI that plays the remake. It is a hand-written strategy with 24
+knobs (how close to fight, when to swing, when to fetch souls, when to cast Gate...), and
+evolution tunes the knobs. Every generation, each brain plays the same few games in headless
+Godot workers, about a hundred times faster than real time. The best brains carry over, and the
+rest are replaced by mixed and mutated copies of good ones.
 
-- `web/ai/brain.js`: senses, network and controls, shared by training and watching
-- `web/ai/train.html`: the worker page the trainer drives
+- `godot/ai/brain.gd`: the strategy and its genes, shared by training and watching
 - `tools/evolve.mjs`: the genetic algorithm. Options: `--gens`, `--pop`, `--seeds`,
-  `--workers`, `--minutes`, `--fresh`. It resumes from `web/ai/best.json` unless you
+  `--workers`, `--minutes`, `--fresh`. It resumes from `godot/ai/best.json` unless you
   pass `--fresh`.
-- Watch the best brain so far at `remake/index.html?ai` (add `&level=N` to start further in).
+- Watch the best brain so far with `npm run remake -- --ai` (add `--level N` to start further
+  in, or `--seed N` to replay a game the trainer saw).
 
 ## Getting the original
 
@@ -57,8 +66,11 @@ Download it from https://www.old-games.com/download/10419/mortuum ("Easy Setup",
   frames and the events.
 - `tools/knp_names.py`: the meanings of the conditions, actions and expressions.
 - `tools/listing.py`: prints a frame's objects and events; the output is in `docs/events/`.
-- `tools/export.py`: turns the game into `web/data/` for the browser.
+- `tools/export.py`: turns the game into `web/data/` for the player and the remake.
 - `tools/extract.py`: dumps the banks as PNG and WAV files.
 - `tools/shot.mjs`: takes a headless screenshot of a page, and can press keys and evaluate
   expressions.
 - `docs/FORMAT.md`: the file format.
+- `godot/game/`: the remake. `mortuum.gd` is the rules and draws nothing, so the AI trainer can
+  run it without a window; `view.gd` draws it, plays the sounds and reads the keyboard;
+  `data.gd` loads `web/data/` and packs the collision masks.

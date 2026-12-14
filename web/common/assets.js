@@ -1,5 +1,5 @@
-// Loads the exported game (web/data): game.json, atlas sheets, sounds.
-// Shared by the Klik & Play player and the remake.
+// Loads the exported game (web/data): game.json, atlas sheets, sounds, for the Klik & Play player.
+// (The remake, in godot/, reads the same files with godot/game/data.gd.)
 
 export async function loadGame(base = '../data/') {
   const game = await (await fetch(base + 'game.json')).json();

@@ -1,0 +1,508 @@
+# Shows the game: runs the rules 50 times a second, turns key presses into the names the rules
+# use, plays the sounds they ask for and draws everything the way the browser remake did.
+#
+# Command line (after `--`):
+#   --level N        start at level N
+#   --ai [file]      the evolved AI plays (file defaults to ai/best.json)
+#   --seed N         with --ai: replay the game the trainer saw with that seed
+#   --data DIR       where the exported game is (default ../web/data)
+#   --shot FILE      save a screenshot after --ticks N updates (default 150), then quit;
+#                    --print-state also prints the clock, score, kills and souls at that moment
+#   --train          be a trainer worker: read games to play from stdin (see tools/evolve.mjs)
+extends Node2D
+
+const KEY_NAMES := {
+	KEY_UP: "ArrowUp", KEY_DOWN: "ArrowDown", KEY_LEFT: "ArrowLeft", KEY_RIGHT: "ArrowRight",
+	KEY_SPACE: "Space", KEY_Q: "KeyQ", KEY_E: "KeyE", KEY_W: "KeyW", KEY_P: "KeyP", KEY_M: "KeyM",
+	KEY_F1: "F1", KEY_ESCAPE: "Escape", KEY_ENTER: "Enter", KEY_KP_ENTER: "Enter", KEY_ALT: "AltLeft",
+	KEY_0: "Digit0", KEY_1: "Digit1", KEY_2: "Digit2", KEY_3: "Digit3", KEY_4: "Digit4",
+	KEY_5: "Digit5", KEY_6: "Digit6", KEY_7: "Digit7", KEY_8: "Digit8", KEY_9: "Digit9",
+}
+const DRIVING := ["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Space", "KeyQ", "KeyE", "KeyW",
+	"Digit1", "Digit2", "Digit3", "Enter"]
+
+var data: GameData
+var game: Mortuum
+var sheets: Array[ImageTexture] = []
+var backgrounds := {}
+var streams := {}                    # sound name -> AudioStream
+var players := {}                    # sound name -> AudioStreamPlayer (a sample restarts, it never stacks)
+var fonts := {}
+var error := ""
+
+var brain: Brain
+var brain_keys := {}
+var ai_level := 1
+var ai_replay := false
+var shot := ""
+var shot_ticks := 150
+
+
+func _ready() -> void:
+	var args := OS.get_cmdline_user_args()
+	var dir := GameData.find_dir()
+	if dir == "":
+		error = "Game data not found.\nRun `npm run export` first (see README), or pass --data DIR."
+		push_error(error.replace("\n", " "))
+		if args.has("--train"): get_tree().quit(1)
+		return
+	data = GameData.new(dir)
+	game = Mortuum.new(data)
+	if args.has("--train"):
+		_train()
+		return
+	for im in data.sheets: sheets.append(ImageTexture.create_from_image(im))
+	_load_sounds()
+	var level := _arg_int(args, "--level", 0)
+	if args.has("--shot"):
+		shot = args[args.find("--shot") + 1]
+		DisplayServer.window_move_to_foreground()     # a window in the background may not be drawn
+		get_window().always_on_top = true
+		shot_ticks = _arg_int(args, "--ticks", 150)
+		if args.has("--seed"): game.rng.seed = _arg_int(args, "--seed", 0)
+	if args.has("--ai"):
+		var path := ProjectSettings.globalize_path("res://ai/best.json")
+		var i := args.find("--ai")
+		if i + 1 < args.size() and not args[i + 1].begins_with("--"): path = args[i + 1]
+		var saved = JSON.parse_string(FileAccess.get_file_as_string(path)) if FileAccess.file_exists(path) else null
+		if saved == null:
+			error = "No AI saved at %s yet: train one with `npm run evolve`." % path
+		else:
+			brain = Brain.new(saved.weights)
+			ai_level = max(1, level)
+			DisplayServer.window_set_title("Mortuum: AI from generation %d" % int(saved.generation))
+			if args.has("--seed"):
+				ai_replay = true
+				game.rng.seed = _arg_int(args, "--seed", 0)
+				game.muted = true
+			game.new_game(ai_level)
+	elif level > 0:
+		game.new_game(level)
+
+
+static func _arg_int(args: PackedStringArray, name: String, dflt: int) -> int:
+	var i := args.find(name)
+	return int(args[i + 1]) if i >= 0 and i + 1 < args.size() else dflt
+
+
+# --- trainer worker: one JSON game per line in, one result per line out ---
+
+func _train() -> void:
+	print("READY ", JSON.stringify(Brain.genes()))
+	while true:
+		var line := OS.read_string_from_stdin(1 << 20).strip_edges()
+		if line == "" or line == "quit": break
+		var job = JSON.parse_string(line)
+		var r := Brain.play_game(game, job.w, int(job.s), float(job.m))
+		r["id"] = job.id
+		print("RESULT ", JSON.stringify(r))
+	game.ents.clear()
+	get_tree().quit()
+
+
+# --- the loop ---
+
+func _physics_process(_delta: float) -> void:
+	if game == null: return
+	if shot != "" and shot_ticks <= 0: return     # frozen while the screenshot is taken
+	if brain:
+		if game.scene == "title" or (game.scene == "over" and game.t > 6000 and not ai_replay):
+			game.new_game(ai_level)
+		elif game.scene == "level" and not game.paused and not game.help:
+			brain.drive(game, brain_keys)
+			Brain.apply_keys(game, brain_keys)
+	game.update()
+	for s in game.sounds: _play(s)
+	game.sounds.clear()
+	queue_redraw()
+	if shot != "":
+		shot_ticks -= 1
+		if shot_ticks == 0:
+			if OS.get_cmdline_user_args().has("--print-state"):
+				print("STATE t=%d score=%d kills=%d soul=%d" % [game.t, game.score, game.kills, game.soul])
+
+
+# A few drawn frames after the game froze, the screen shows that moment: save it and quit.
+func _process(_delta: float) -> void:
+	if shot == "" or shot_ticks > 0: return
+	shot_ticks -= 1
+	queue_redraw()
+	if shot_ticks == -3:
+		get_viewport().get_texture().get_image().save_png(shot)
+		get_tree().quit()
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if game == null: return
+	if event is InputEventKey and not event.echo:
+		var name: String = KEY_NAMES.get(event.physical_keycode, KEY_NAMES.get(event.keycode, ""))
+		if name == "": return
+		if brain and name in DRIVING: return          # the AI has the controls
+		if event.pressed:
+			if not game.keys.has(name): game.pressed[name] = true
+			game.keys[name] = true
+		else:
+			game.keys.erase(name)
+		get_viewport().set_input_as_handled()
+	elif event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
+		# the title screen's START and HELP buttons
+		var p: Vector2 = event.position
+		if game.help:
+			game.help = false; return
+		if game.scene != "title" or p.y < 545 or p.y > 595: return
+		if p.x > 60 and p.x < 220:
+			game.sound("foghorn"); game.new_game(1)
+		if p.x > 590 and p.x < 750: game.help = true
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_APPLICATION_FOCUS_OUT and game:
+		game.keys.clear()
+		if game.scene == "level" and not brain and shot == "": game.paused = true
+
+
+# --- sound ---
+
+func _load_sounds() -> void:
+	for h in data.game.sounds:
+		var s: Dictionary = data.game.sounds[h]
+		var path := data.dir.path_join(s.file)
+		var stream := _wav(path)
+		if stream: streams[s.name] = stream
+
+
+# The game's sounds are 8- or 16-bit PCM whose odd-sized data chunks lack the pad byte, which
+# Godot's own loader trips over, so read the two chunks that matter by hand.
+static func _wav(path: String) -> AudioStreamWAV:
+	var b := FileAccess.get_file_as_bytes(path)
+	if b.size() < 12 or b.slice(0, 4).get_string_from_ascii() != "RIFF": return null
+	var pos := 12
+	var channels := 1
+	var rate := 11025
+	var bits := 8
+	var pcm := PackedByteArray()
+	while pos + 8 <= b.size():
+		var id := b.slice(pos, pos + 4).get_string_from_ascii()
+		var size := b.decode_u32(pos + 4)
+		if id == "fmt ":
+			channels = b.decode_u16(pos + 10); rate = b.decode_u32(pos + 12); bits = b.decode_u16(pos + 22)
+		elif id == "data":
+			pcm = b.slice(pos + 8, min(b.size(), pos + 8 + size))
+		pos += 8 + size + (size & 1)
+	if pcm.is_empty(): return null
+	var w := AudioStreamWAV.new()
+	w.mix_rate = rate
+	w.stereo = channels == 2
+	if bits == 8:
+		for i in pcm.size(): pcm[i] ^= 0x80          # WAV 8-bit is unsigned, Godot wants signed
+		w.format = AudioStreamWAV.FORMAT_8_BITS
+	else:
+		w.format = AudioStreamWAV.FORMAT_16_BITS
+	w.data = pcm
+	return w
+
+
+func _play(name: String) -> void:
+	if not streams.has(name): return
+	if not players.has(name):
+		var p := AudioStreamPlayer.new()
+		p.stream = streams[name]
+		add_child(p)
+		players[name] = p
+	players[name].play()
+
+
+# --- drawing ---
+
+func _draw() -> void:
+	if game == null:
+		_label(error, 400, 290, 18, Color("#c8b070"), HORIZONTAL_ALIGNMENT_CENTER)
+		return
+	draw_texture(_background(game.frame_index), Vector2.ZERO)
+	if game.scene == "title": _draw_title()
+	elif game.scene == "level": _draw_level()
+	else: _draw_over()
+	if game.help: _draw_help()
+	if game.muted and not ai_replay: _label("sound off (M)", 690, 590, 12, Color("#888"), HORIZONTAL_ALIGNMENT_RIGHT)
+	if error != "": _label(error, 400, 590, 14, Color("#ff8080"), HORIZONTAL_ALIGNMENT_CENTER)
+
+
+func _background(index: int) -> ImageTexture:
+	if not backgrounds.has(index): backgrounds[index] = ImageTexture.create_from_image(data.background(index))
+	return backgrounds[index]
+
+
+# Draw image `id` so that its hotspot lands on (x, y).
+func _image(id: String, x: float, y: float, alpha := 1.0) -> void:
+	var im := data.image(id)
+	if im == null: return
+	draw_texture_rect_region(sheets[im.s], Rect2(Mortuum.js_round(x - im.hx), Mortuum.js_round(y - im.hy), im.w, im.h),
+		Rect2(im.x, im.y, im.w, im.h), Color(1, 1, 1, alpha))
+
+
+func _draw_title() -> void:
+	var fr := data.frame(game.frame_index)
+	for inst in fr.instances:
+		var def = fr.objects[int(inst.def)]
+		if def == null or not GameData.placed(inst): continue
+		if def.type == "active" and inst.x > -20 and inst.x < 820 and inst.y > -20 and inst.y < 620:
+			var id := _first_frame(def)
+			if id != "": _image(id, inst.x, inst.y)
+	for inst in fr.instances:
+		var def = fr.objects[int(inst.def)]
+		if def == null or def.type != "text" or not GameData.placed(inst): continue
+		if inst.x < -20 or inst.x > 800 or inst.y < -20 or inst.y > 600: continue
+		if "High Score" in String(def.text.paragraphs[0].text): continue
+		_knp_text(def, inst, 0)
+	_label("High score: " + _commas(game.high_score) + "      ·      keys 1 – 0 start at levels 1 to 10",
+		400, 281, 17, Color("#ffd0ff"), HORIZONTAL_ALIGNMENT_CENTER, true)
+	var a := 0.65 + 0.35 * sin(game.t / 300.0)
+	_label("Press SPACE to enter the Mortuum", 400, 254, 24, Color("#ffd040", a), HORIZONTAL_ALIGNMENT_CENTER, true)
+
+
+static func _first_frame(def: Dictionary) -> String:
+	for a in [0, 1]:
+		if def.anims.has(a) and def.anims[a].dirs.has(0) and not def.anims[a].dirs[0].frames.is_empty():
+			return def.anims[a].dirs[0].frames[0]
+	return ""
+
+
+static func _z(s: Ent) -> int:
+	match s.kind:
+		"door": return 0
+		"blood splat": return 1
+		"soul", "Potion": return 2
+		"body": return 5
+		"sword": return 6
+		"skull": return 7
+		"Explode", "Explosion 3", "flash": return 8
+	return 4
+
+
+func _draw_level() -> void:
+	var list := game.ents.filter(func(e): return not e.dead and not e.hidden)
+	list.sort_custom(func(a, b): return _z(a) < _z(b))
+	for s in list:
+		var id: String = s.image()
+		if id == "": continue
+		var alpha := 1.0
+		if s.kind == "body" and game.powerup.get("kind") == "shield": alpha = 0.6 + 0.4 * sin(game.t / 80.0)
+		_image(id, s.x, s.y, alpha)
+	_draw_hud()
+	var fr := data.frame(game.frame_index)
+	if game.t < 10000:
+		for inst in fr.instances:
+			var def = fr.objects[int(inst.def)]
+			if def != null and def.type == "text" and String(def.name).begins_with("Level"):
+				_knp_text(def, inst, 0); break
+	for m in game.messages:
+		var text: String = m.text
+		var big := 40 if text.length() > 12 else 30
+		var x := 746 if text in ["MIGHT", "SHIELD", "HAMMER"] else 347
+		_label(text, x, 230 if text.length() > 7 else 256, big if text.length() > 7 else 22, Color("#ffe000"), HORIZONTAL_ALIGNMENT_CENTER, true)
+	if game.intro < 0 and game.t > 1000: _label("Enter: skip", 347, 580, 12, Color("#777"), HORIZONTAL_ALIGNMENT_CENTER)
+	if game.paused:
+		draw_rect(Rect2(0, 0, 800, 600), Color(0, 0, 0, 0.55))
+		_label("PAUSED", 400, 270, 40, Color("#ffe000"), HORIZONTAL_ALIGNMENT_CENTER, true)
+		_label("P / Esc to resume", 400, 320, 16, Color("#ccc"), HORIZONTAL_ALIGNMENT_CENTER)
+
+
+func _placed(name: String) -> Variant:
+	var def = game.defs.get(name)
+	if def == null: return null
+	var fr := data.frame(game.frame_index)
+	for inst in fr.instances:
+		if is_same(fr.objects[int(inst.def)], def) and GameData.placed(inst): return inst
+	return null
+
+
+func _counter_image(name: String, value: int) -> String:
+	var def = game.defs.get(name)
+	if def == null or not def.has("counter"): return ""
+	var c: Dictionary = def.counter
+	var f: Array = c.frames
+	var v := clampi(value, int(c.min), int(c.max))
+	return f[Mortuum.js_round((v - c.min) * (f.size() - 1) / max(1.0, c.max - c.min))]
+
+
+func _text_named(prefix: String) -> Variant:
+	var fr := data.frame(game.frame_index)
+	for o in fr.objects:
+		if o != null and o.type == "text" and String(o.name).strip_edges().begins_with(prefix):
+			for inst in fr.instances:
+				if is_same(fr.objects[int(inst.def)], o): return [o, inst]
+	return null
+
+
+func _draw_hud() -> void:
+	var counter := func(name: String, value: int) -> void:
+		var inst = _placed(name)
+		var id := _counter_image(name, value)
+		if inst != null and id != "": _image(id, inst.x, inst.y)
+	counter.call("pentagram", 1 + game.soul / 10)
+	counter.call("muscle counter", game.muscle)
+	counter.call("shield", game.shield)
+	counter.call("lifemeter", game.life)
+	var cost: int = Mortuum.SPELLS[game.spell].cost
+	var ready := game.soul >= cost
+	counter.call("spell on-off", 2 if ready else 1)
+	counter.call("spell selected", game.spell)
+	var bar := func(name: String, value: int) -> void:
+		var inst = _placed(name)
+		if inst == null: return
+		var w := GameData.extra_le(inst, 10, 2)
+		var h := GameData.extra_le(inst, 12, 2)
+		var f := clampf(value / 120.0, 0, 1)
+		draw_rect(Rect2(inst.x, inst.y + h * (1 - f), w, h * f), GameData.colorref(GameData.extra_le(inst, 0, 4)))
+	bar.call("soul power", game.soul)
+	bar.call("power needed", cost)
+	var spell_name = _text_named("Dragon")
+	if spell_name: _knp_text(spell_name[0], spell_name[1], game.spell - 1, 0xff0000 if ready else 0x008000)
+	var score_label = _text_named("S C O R E")
+	if score_label: _knp_text(score_label[0], score_label[1], 0)
+	var score = game.defs.get("Score 1")
+	var si = _placed("Score 1")
+	if score and si:
+		var x: float = si.x
+		var digits: Array = score.score.digits
+		var s := str(game.score)
+		for i in range(s.length() - 1, -1, -1):
+			var id: String = digits[int(s[i])]
+			var im := data.image(id)
+			if im == null: continue
+			x -= im.w
+			_image(id, x + im.hx, si.y - im.h + im.hy)
+	_label("Level %d" % game.level, 747, 16, 14, Color("#ffe000"), HORIZONTAL_ALIGNMENT_CENTER, true)
+	_label("%d slain" % game.kills, 747, 283, 12, Color("#c0c0c0"), HORIZONTAL_ALIGNMENT_CENTER)
+
+
+func _draw_over() -> void:
+	var y := 40
+	_label("YOU WIN!" if game.won else "GAME OVER", 400, y + 30, 64, Color("#ff2020"), HORIZONTAL_ALIGNMENT_CENTER, true)
+	_label("Rank:", 155, y + 99, 18, Color("#800000"))
+	_label(game.rank, 390, y + 99, 18, Color("#00ff40"), HORIZONTAL_ALIGNMENT_CENTER, true)
+	_label("You made it to level %d and killed %d of your puny foes..." % [game.level, game.kills], 400, y + 140, 18, Color("#00ffff"), HORIZONTAL_ALIGNMENT_CENTER)
+	var row := func(label: String, value: int, yy: int, color := Color("#008000")) -> void:
+		_label(label, 200, yy, 20, color, HORIZONTAL_ALIGNMENT_LEFT, true)
+		_label(_commas(value), 560, yy, 20, Color("#ffff00"), HORIZONTAL_ALIGNMENT_RIGHT, true)
+	row.call("SCORE:", game.score, y + 200)
+	row.call("+ CARNAGE BONUS:", game.bonus, y + 230)
+	row.call("TOTAL SCORE:", game.total, y + 275, Color("#00ff00"))
+	_label("You got the new high score!" if game.new_high else "You didn't beat the high score of %s points!" % _commas(game.previous_high),
+		400, y + 330, 18, Color("#00ffff"), HORIZONTAL_ALIGNMENT_CENTER)
+	if game.won:
+		_paragraph("Freed from the Mortuum at last, you swiftly devastate the living world. Your enemies suffer eternal torments and the land writhes beneath your iron fist. Congratulations...",
+			400, y + 380, 620, 16, Color("#ff8080"))
+	if game.t > 1000: _label("Press SPACE to continue", 400, 575, 20, Color("#ffff00"), HORIZONTAL_ALIGNMENT_CENTER, true)
+
+
+func _draw_help() -> void:
+	draw_rect(Rect2(60, 40, 680, 520), Color(0, 0, 0, 0.85))
+	draw_rect(Rect2(60, 40, 680, 520), Color("#a00000"), false, 3)
+	_label("MORTUUM", 400, 85, 36, Color("#ff2020"), HORIZONTAL_ALIGNMENT_CENTER, true)
+	var lines := [
+		["Arrows", "walk; left and right turn you, down backs off"],
+		["Q / E", "swing your weapon left / right; hold to swing harder"],
+		["1 2 3", "sword (thrusts), mace (heavy swings), axe (slow, brutal)"],
+		["Space", "choose a spell"],
+		["W", "cast it, if your pentagram holds enough souls"],
+		["P / Esc", "pause      M  sound      F1  this help"],
+		["", ""],
+		["Souls", "drift up from the slain; touch them to fill the pentagram"],
+		["Spells", "Dragon 1 · Lightning 11 · Apocalypse 40 · Gate 90 souls"],
+		["Gate", "the only way out: open one and step in while it glows"],
+		["Shield", "soaks blows and grows back; the skull shows your wounds"],
+		["Potions", "magicians drop them: might, shield or hammer"],
+		["", "A full pentagram makes you stronger."],
+	]
+	for i in lines.size():
+		_label(lines[i][0], 200, 140 + i * 30, 17, Color("#ffd040"), HORIZONTAL_ALIGNMENT_RIGHT, true)
+		_label(lines[i][1], 220, 140 + i * 30, 17, Color("#e0e0e0"))
+	_label("F1 to close", 400, 540, 14, Color("#888"), HORIZONTAL_ALIGNMENT_CENTER)
+
+
+# --- text ---
+
+func _font(face: String, bold := false, italic := false) -> Font:
+	var key := "%s|%s|%s" % [face, bold, italic]
+	if not fonts.has(key):
+		var f := SystemFont.new()
+		f.font_names = PackedStringArray([face, "Liberation Serif" if face == "Times New Roman" else "Arial", "serif"])
+		f.font_weight = 700 if bold else 400
+		f.font_italic = italic
+		f.antialiasing = TextServer.FONT_ANTIALIASING_GRAY
+		fonts[key] = f
+	return fonts[key]
+
+
+# Text in the plain style the remake uses: Times, with a black drop shadow. y is the baseline.
+func _label(text: String, x: float, y: float, size: int, color: Color, align := HORIZONTAL_ALIGNMENT_LEFT, bold := false) -> void:
+	var font := _font("Times New Roman", bold)
+	for pass_ in 2:
+		var c := Color(0, 0, 0, color.a) if pass_ == 0 else color
+		var d := 1.0 if pass_ == 0 else 0.0
+		match align:
+			HORIZONTAL_ALIGNMENT_CENTER: draw_string(font, Vector2(x - 1000 + d, y + d), text, align, 2000, size, c)
+			HORIZONTAL_ALIGNMENT_RIGHT: draw_string(font, Vector2(x - 2000 + d, y + d), text, align, 2000, size, c)
+			_: draw_string(font, Vector2(x + d, y + d), text, align, -1, size, c)
+
+
+func _paragraph(text: String, x: float, y: float, width: float, size: int, color: Color) -> void:
+	var font := _font("Times New Roman")
+	var lines := []
+	var line := ""
+	for word in text.split(" "):
+		var t := word if line == "" else line + " " + word
+		if font.get_string_size(t, HORIZONTAL_ALIGNMENT_LEFT, -1, size).x > width and line != "":
+			lines.append(line); line = word
+		else: line = t
+	lines.append(line)
+	for i in lines.size(): _label(lines[i], x, y + i * (size + 4), size, color, HORIZONTAL_ALIGNMENT_CENTER)
+
+
+# Text in the style of the original: a font from the game's font bank. y is the top.
+func _knp_text(def: Dictionary, inst: Dictionary, paragraph := 0, color = null) -> void:
+	var ps: Array = def.text.paragraphs
+	var p: Dictionary = ps[min(paragraph, ps.size() - 1)]
+	var fh := int(ps[0].font) if int(p.font) == 0xffff else int(p.font)
+	var fd: Dictionary = data.game.fonts.get(str(fh), { face = "Arial", height = -14, weight = 400 })
+	var size := absi(int(fd.height)) if int(fd.height) else 14
+	var face := "Courier New" if "Courier" in String(fd.face) else "Times New Roman" if "Times" in String(fd.face) else "Arial"
+	var font := _font(face, int(fd.weight) >= 700, bool(fd.get("italic", 0)))
+	var col := GameData.colorref(int(p.color) if color == null else color)
+	var w := GameData.extra_le(inst, 10, 2)
+	if w == 0: w = 200
+	var center := int(def.text.unk) & 1
+	var y: float = inst.y + font.get_ascent(size)
+	for raw in String(p.text).replace("\r", "").split("\n"):
+		for l in _wrap(font, raw, w, size):
+			# like canvas fillText with a maxWidth: a line too wide for the box is squeezed into it
+			var tw := font.get_string_size(l, HORIZONTAL_ALIGNMENT_LEFT, -1, size).x
+			var sx := minf(1.0, w / tw) if tw > 0 else 1.0
+			var x: float = inst.x + (w - tw * sx) / 2 if center else inst.x
+			draw_set_transform(Vector2(x, y), 0, Vector2(sx, 1))
+			draw_string(font, Vector2.ZERO, l, HORIZONTAL_ALIGNMENT_LEFT, -1, size, col)
+			draw_set_transform(Vector2.ZERO)
+			y += Mortuum.js_round(size * 1.15)
+
+
+static func _wrap(font: Font, text: String, width: float, size: int) -> Array:
+	if font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, size).x <= width * 1.35: return [text]
+	var out := []
+	var line := ""
+	for word in text.split(" "):
+		var t := word if line == "" else line + " " + word
+		if font.get_string_size(t, HORIZONTAL_ALIGNMENT_LEFT, -1, size).x > width and line != "":
+			out.append(line); line = word
+		else: line = t
+	out.append(line)
+	return out
+
+
+static func _commas(n: int) -> String:
+	var s := str(absi(n))
+	var out := ""
+	while s.length() > 3:
+		out = "," + s.substr(s.length() - 3) + out
+		s = s.substr(0, s.length() - 3)
+	return ("-" if n < 0 else "") + s + out
