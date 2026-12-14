@@ -394,14 +394,17 @@ func _draw_hud() -> void:
 	bar.call("soul power", game.soul)
 	bar.call("power needed", cost)
 	var spell_name = _text_named("Dragon")
-	if spell_name: _knp_text(spell_name[0], spell_name[1], game.spell - 1, 0xff0000 if ready else 0x008000)
+	if spell_name: _knp_text(spell_name[0], spell_name[1], game.spell - 1, 0x0000ff if ready else 0x008000)   # COLORREF: red / green
 	var score_label = _text_named("S C O R E")
 	if score_label: _knp_text(score_label[0], score_label[1], 0)
 	var score = game.defs.get("Score 1")
 	var si = _placed("Score 1")
 	if score and si:
 		_digits(score.score.digits, game.score, si.x, si.y)
-	_label("Level %d" % game.level, 747, 16, 14, Color("#ffe000"), HORIZONTAL_ALIGNMENT_CENTER, true)
+	# level 1 has the original's "F1 for Help" up there; the other levels get the remake's label
+	var f1 = _text_named("F1 for Help")
+	if f1: _knp_text(f1[0], f1[1], 0)
+	else: _label("Level %d" % game.level, 747, 16, 14, Color("#ffe000"), HORIZONTAL_ALIGNMENT_CENTER, true)
 	_label("%d slain" % game.kills, 747, 283, 12, Color("#c0c0c0"), HORIZONTAL_ALIGNMENT_CENTER)
 
 
