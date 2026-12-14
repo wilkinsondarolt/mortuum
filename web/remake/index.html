@@ -1,0 +1,31 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Mortuum (remake)</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+  html, body { margin: 0; height: 100%; background: #000; overflow: hidden; }
+  body { display: flex; align-items: center; justify-content: center; }
+  canvas { image-rendering: pixelated; aspect-ratio: 4 / 3; width: min(100vw, calc(100vh * 4 / 3)); }
+  #start { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center;
+           color: #c8b070; font: bold 22px "Times New Roman", serif; cursor: pointer;
+           background: rgba(0,0,0,.6); text-align: center; line-height: 1.6; }
+  #start small { display: block; color: #8a7a55; font-size: 15px; font-weight: normal; }
+</style>
+</head>
+<body>
+<canvas id="screen" width="800" height="600"></canvas>
+<div id="start">Click to enter the MORTUUM<small>Arrows move · Q / E swing · W cast · Space next spell · 1 2 3 weapons · F1 help</small></div>
+<script type="module">
+import { start } from './remake.js';
+const params = new URLSearchParams(location.search);
+const game = await start(document.getElementById('screen'));
+window.game = game;
+if (params.has('level')) game.newGame(+params.get('level'));
+const cover = document.getElementById('start');
+if (params.has('autostart')) cover.remove();
+cover.addEventListener('click', async () => { cover.remove(); await game.assets.initAudio(); });
+</script>
+</body>
+</html>

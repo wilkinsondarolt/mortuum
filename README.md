@@ -1,19 +1,31 @@
 # Mortuum
 
-Reverse engineering *Mortuum* (Jason Kapalka, 1995), a freeware Klik & Play game for Windows 3.1,
-to make it playable today.
+*Mortuum* (Jason Kapalka, 1995) is a freeware Klik & Play game for Windows 3.1. This project
+reverse engineers it so it can be played in a modern browser, in two ways:
 
-## Layout
+- **`web/player/`** runs the original game file as is. It is a Klik & Play runtime written in
+  JavaScript that reads the frames, objects and events of `MORT10.GAM`.
+- **`web/remake/`** is a hand-written version. It uses the same art, sounds and level layouts,
+  but the rules are reimplemented directly from the decoded event lists. It adds pause, a help
+  screen, a saved high score, a level select and a skippable intro.
 
-- `original/` (git-ignored): the downloaded package, its extraction, a working DOSBox drive
-  (`original/drive_c`) and assets extracted from the game data.
-- `tools/knp.py`: readers for the Klik & Play file formats (`.GAM`, `.IMG`, `.SND`, `.MTF`).
-- `tools/extract.py`: dumps images (PNG), sounds (WAV) and fonts (JSON).
-- `tools/play-original.sh`: runs the original game in DOSBox-X (`brew install dosbox-x`).
+`web/index.html` lets you choose between the two.
+
+## Running it
+
+You need the original game first (see below). Then:
+
+    npm install
+    npm run export      # writes web/data/ (game.json, image atlas, sounds)
+    npm run serve       # http://localhost:8642
+
+To play the original in DOSBox-X instead (`brew install dosbox-x`), run
+`tools/play-original.sh`.
 
 ## Getting the original
 
-From https://www.old-games.com/download/10419/mortuum ("Easy Setup", 19.1 MB), then:
+Download it from https://www.old-games.com/download/10419/mortuum ("Easy Setup", 19.1 MB) into
+`original/download/`, then:
 
     7zz x -ooriginal/extracted "original/download/Mortuum (1995).exe"
     cp -R "original/extracted/Mortuum (1995)/games/Mortuum" original/drive_c
@@ -21,6 +33,16 @@ From https://www.old-games.com/download/10419/mortuum ("Easy Setup", 19.1 MB), t
     perl -pi -e 's/^screen-size=640/screen-size=800/' original/drive_c/WINDOWS/SYSTEM.INI
     python3 tools/extract.py original/drive_c/MORTUUM original/assets
 
-## File formats (so far)
+`original/` and `web/data/` are git-ignored. The game's files are not part of this repository.
 
-See the docstrings in `tools/knp.py`.
+## Layout
+
+- `tools/knp.py`: readers for the Klik & Play formats (`.GAM`, `.IMG`, `.SND`, `.MTF`), the
+  frames and the events.
+- `tools/knp_names.py`: the meanings of the conditions, actions and expressions.
+- `tools/listing.py`: prints a frame's objects and events; the output is in `docs/events/`.
+- `tools/export.py`: turns the game into `web/data/` for the browser.
+- `tools/extract.py`: dumps the banks as PNG and WAV files.
+- `tools/shot.mjs`: takes a headless screenshot of a page, and can press keys and evaluate
+  expressions.
+- `docs/FORMAT.md`: the file format.
