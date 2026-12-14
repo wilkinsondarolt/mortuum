@@ -163,3 +163,173 @@ def icon_offset(gam):
 def frame_offsets(gam):
     n = u16(gam, 0x15c)
     return [u32(gam, 0x166 + 4 * i) for i in range(n)]
+
+
+# --- frames -------------------------------------------------------------------
+
+OBJ_TYPES = {0: 'quick_backdrop', 1: 'backdrop', 2: 'active', 3: 'text', 4: 'question',
+             5: 'score', 6: 'lives', 7: 'counter', 0xff: 'deleted'}
+
+
+def _name(b):
+    return b.split(b'\0')[0].decode('latin-1')
+
+
+def parse_frame(f, base=0):
+    """Split one frame into header fields, object definitions, instances and raw events.
+
+    `f` is the frame's bytes. Offsets in the result are relative to the frame start.
+    """
+    fr = {
+        'width': u16(f, 4), 'height': u16(f, 6),
+        'name': _name(f[8:40]), 'password': _name(f[0x28:0x34]),
+        'number': u16(f, 0x34),
+        'n_instances': u16(f, 0x70), 'n_defs': u16(f, 0x76),
+    }
+    p = 0x7c
+    defs = []
+    for d in range(fr['n_defs']):
+        rec = {'index': d, 'offset': p, 'name': _name(f[p:p + 24]),
+               'color1': u32(f, p + 24), 'color2': u32(f, p + 28),
+               'fill': u16(f, p + 32), 'w': u16(f, p + 34), 'h': u16(f, p + 36),
+               'flags40': u16(f, p + 40), 'type_raw': u16(f, p + 42),
+               'f44': u16(f, p + 44), 'class_id': u16(f, p + 46), 'f48': u16(f, p + 48),
+               'obj_index': u16(f, p + 50), 'f52': u16(f, p + 52),
+               'f54': u16(f, p + 54), 'f56': u16(f, p + 56)}
+        t = rec['type_raw'] & 0xff
+        rec['type'] = OBJ_TYPES.get(t, t)
+        if rec['type_raw'] == 0xfff:
+            rec['type'] = 'deleted'
+            defs.append(rec)
+            p += 62
+            continue
+        bs = u16(f, p + 62)
+        rec['block'] = f[p + 62:p + 62 + bs]
+        ip = p + 62 + bs
+        isz = u32(f, ip + 6)
+        rec['image'] = f[ip:ip + 24 + isz]   # backdrop picture, or editor icon
+        p = ip + 24 + isz
+        defs.append(rec)
+    fr['defs'] = defs
+    n = u16(f, p)
+    fr['table'] = [struct.unpack_from('<i', f, p + 2 + 4 * i)[0] for i in range(n)]
+    p += 2 + 4 * n
+    insts = []
+    for k in range(fr['n_instances']):
+        q = p + 32 * k
+        insts.append({'def': u16(f, q), 'x': i16(f, q + 2), 'y': i16(f, q + 4),
+                      'type': u16(f, q + 6), 'f8': u16(f, q + 8), 'f10': u16(f, q + 10),
+                      'obj_index': u16(f, q + 12), 'f14': u16(f, q + 14),
+                      'extra': f[q + 16:q + 32]})
+    fr['instances'] = insts
+    p += 32 * fr['n_instances']
+    fr['events_offset'] = p
+    fr['events_raw'] = f[p:]
+    return fr
+
+
+def frames(gam):
+    offs = frame_offsets(gam) + [len(gam)]
+    return [parse_frame(gam[offs[i]:offs[i + 1]]) for i in range(len(offs) - 1)]
+
+
+# --- events -------------------------------------------------------------------
+#
+# The event list starts with b'Fra\0', u16 version (0x113), u16 byte length of the groups.
+# Group: i16 -size, u8 n_conditions, u8 n_actions, 6 bytes (u16 flags, ...), then the items.
+# Condition: u16 size, s8 object type, s8 num, u16 object (def index), u16 object list,
+#            u8 flags, u8 flags2, u8 n_params, u8 def type, u16 identifier (0x8000|n), params.
+# Action:    same without the identifier; num is unsigned.
+# Parameter: u16 size, u16 code, data.
+
+def s8(b):
+    return b - 256 if b > 127 else b
+
+
+def parse_expression(d, o, end):
+    """Expression tokens until the (0, 0) terminator. Returns a list of tokens."""
+    toks = []
+    while o + 2 <= end:
+        t, n = s8(d[o]), d[o + 1]
+        if t == 0:
+            if n == 0:
+                break
+            toks.append({'op': n})          # 2 +, 4 -, 6 *, 8 /, 10 mod, ...
+            o += 2
+        elif t == -1:
+            toks.append({'sys': n, 'value': struct.unpack_from('<i', d, o + 6)[0]})
+            o += 10
+        else:
+            toks.append({'obj_type': t, 'num': n, 'oi': u16(d, o + 2), 'oil': u16(d, o + 4)})
+            o += 6
+    return toks
+
+
+def parse_position(d, o):
+    return {'parent': i16(d, o), 'flags': u16(d, o + 2), 'x': i16(d, o + 4),
+            'y': i16(d, o + 6), 'slope': i16(d, o + 8), 'angle': i16(d, o + 10),
+            'dir': u32(d, o + 12), 'type_parent': i16(d, o + 16), 'oil': u16(d, o + 18)}
+
+
+def parse_param(d, o):
+    size, code = u16(d, o), u16(d, o + 2)
+    b = o + 4
+    p = {'code': code}
+    if code == 1:                 # OBJECT
+        p.update(oil=u16(d, b), oi=u16(d, b + 2))
+    elif code in (2, 13):         # TIME / EVERY, hundredths of a second
+        p.update(value=u32(d, b), value2=u32(d, b + 4))
+    elif code in (3, 26, 14):     # SHORT / FRAME / KEY
+        p.update(value=u16(d, b))
+    elif code == 6:               # SAMPLE
+        p.update(handle=u16(d, b), flags=u16(d, b + 2), name=_name(d[b + 6:b + 18]))
+    elif code in (9, 18):         # CREATE / SHOOT
+        p.update(position=parse_position(d, b), instance=u16(d, b + 22), oi=u16(d, b + 24))
+        if code == 18:
+            p['speed'] = u16(d, b + 30)
+    elif code == 10:              # animation
+        p.update(value=u16(d, b), name=_name(d[b + 2:b + 34]))
+    elif code in (16, 30):        # POSITION
+        p.update(position=parse_position(d, b))
+    elif code == 19:              # ZONE
+        p.update(x1=i16(d, b), y1=i16(d, b + 2), x2=i16(d, b + 4), y2=i16(d, b + 6))
+    elif code in (22, 23):        # EXPRESSION / COMPARISON
+        p.update(comparison=u16(d, b), expr=parse_expression(d, b + 2, o + size))
+    elif code == 24:              # COLOUR
+        p.update(value=u32(d, b))
+    elif code in (29, 31, 32):    # NEWDIRECTION mask / TEXTNUMBER / CLICK
+        p.update(value=u32(d, b))
+    else:
+        p['raw'] = d[b:o + size].hex()
+    return p, o + size
+
+
+def parse_events(raw):
+    assert raw[:4] == b'Fra\0', raw[:8]
+    p = 8
+    groups = []
+    while p + 2 <= len(raw) and i16(raw, p) < 0:
+        size = -i16(raw, p)
+        nc, na = raw[p + 2], raw[p + 3]
+        grp = {'flags': u16(raw, p + 4), 'hdr': raw[p + 4:p + 10].hex(), 'conditions': [], 'actions': []}
+        q = p + 10
+        for k in range(nc + na):
+            cond = k < nc
+            s = u16(raw, q)
+            it = {'type': s8(raw[q + 2]), 'num': s8(raw[q + 3]) if cond else raw[q + 3],
+                  'oi': u16(raw, q + 4), 'oil': u16(raw, q + 6),
+                  'flags': raw[q + 8], 'flags2': raw[q + 9], 'def_type': raw[q + 11]}
+            np_ = raw[q + 10]
+            pq = q + 14 if cond else q + 12
+            if cond:
+                it['id'] = u16(raw, q + 12)
+            it['params'] = []
+            for _ in range(np_):
+                prm, pq = parse_param(raw, pq)
+                it['params'].append(prm)
+            (grp['conditions'] if cond else grp['actions']).append(it)
+            q += s
+        assert q == p + size
+        groups.append(grp)
+        p += size
+    return groups, raw[p:]

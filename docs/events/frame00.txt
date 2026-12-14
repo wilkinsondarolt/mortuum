@@ -1,0 +1,338 @@
+Frame 1 ""  800x600
+
+Objects:
+    0 Quick Backdrop 11            quick_backdrop
+    1 Quick Backdrop 2             quick_backdrop
+    2 MORTUUM...                   text
+    3 MORTUUM...                   text
+    4 word                         counter
+    5 Active object 1              active
+    6 Backdrop object 3            backdrop
+    7 Backdrop object 2            backdrop
+    8 Quick Backdrop 3             quick_backdrop
+    9 flash                        active
+   10 Quick Backdrop 19            quick_backdrop
+   11 Quick Backdrop 6             quick_backdrop
+   12 fireball                     active
+   13 Explode                      active
+   14 Quick Backdrop 16            quick_backdrop
+   15 START...                     text
+   16 Active object 4              active
+   17 Arrow keys move Q  ...       text
+   18 skull 2                      active
+   19 Quick Backdrop 4             quick_backdrop
+   20 gate                         active
+   21 spearman                     active
+   22 crossbow                     active
+   23 Backdrop object 6            backdrop
+   24 wizard                       active
+   25 Quick Backdrop 17            quick_backdrop
+   26 Quick Backdrop 18            quick_backdrop
+   27 QUIT...                      text
+   28 CONTROLS...                  text
+   29 Quick Backdrop 13            quick_backdrop
+   30 Active object 2              active
+   31 Score 1                      score
+   32 High Score:...               text
+   33 Active object 3              active
+   34 Counter 1                    counter
+   35 Quick Backdrop 14            quick_backdrop
+   36 soul                         active
+   37 pentaflash 2                 active
+   38 Active object 5              active
+   39 Potion                       active
+   40 More......                   text
+   41 Quick Backdrop 15            quick_backdrop
+   42 HELP...                      text
+   43 text counter                 counter
+   44 Quick Backdrop 7             quick_backdrop
+   45 by Jason Kapalka...          text
+
+Events:
+
+   0  IF   Keyboard.KeyPressed(Space)  [-6/-1]
+      DO   Storyboard.JumpToFrame(1)  [-3/2]
+
+   1  IF   Timer.Every(1.60s)  [-4/-4]
+      AND  Active object 1.c-19(= 0)  [2/-19]
+      DO   word.AddCounter(1)  [7/1]
+
+   2  IF   word.CompareCounter(= 5)  [7/-1]
+      AND  Special.OnlyOneActionWhenLooping()  [-1/-7]
+      DO   MORTUUM....SetColour(#808080)  [3/3]
+      DO   MORTUUM....SetColour(#000000)  [3/3]
+
+   3  IF   word.CompareCounter(= 6)  [7/-1]
+      AND  Active object 1.c-19(= 0)  [2/-19]
+      AND  Special.OnlyOneActionWhenLooping()  [-1/-7]
+      DO   MORTUUM....SetColour(#c0c0c0)  [3/3]
+      DO   MORTUUM....SetColour(#000000)  [3/3]
+
+   4  IF   word.CompareCounter(= 7)  [7/-1]
+      AND  Special.OnlyOneActionWhenLooping()  [-1/-7]
+      DO   MORTUUM....SetColour(#0000ff)  [3/3]
+      DO   MORTUUM....SetColour(#000000)  [3/3]
+
+   5  IF   word.CompareCounter(= 9)  [7/-1]
+      DO   Special.Skip?()  [-1/0]
+      DO   Active object 1.a27(1)  [2/27]
+
+   6  IF   word.CompareCounter(= 4)  [7/-1]
+      AND  Special.OnlyOneActionWhenLooping()  [-1/-7]
+      DO   MORTUUM....SetColour(#000000)  [3/3]
+
+   7  IF   Timer.Every(1.50s)  [-4/-4]
+      AND  Active object 1.c-19(= 1)  [2/-19]
+      DO   word.SubtractCounter(1)  [7/2]
+
+   8  IF   word.CompareCounter(= 0)  [7/-1]
+      AND  Active object 1.c-19(= 1)  [2/-19]
+      DO   Active object 1.a27(0)  [2/27]
+
+   9  IF   word.CompareCounter(= 6)  [7/-1]
+      AND  Active object 1.c-19(= 1)  [2/-19]
+      AND  Special.OnlyOneActionWhenLooping()  [-1/-7]
+      DO   MORTUUM....SetColour(#000080)  [3/3]
+      DO   MORTUUM....SetColour(#000000)  [3/3]
+
+  11  IF   Timer.TimerGreater(10.00s)  [-4/-1]
+      AND  fireball.c-2(= 0)  [2/-2]
+      AND  Explode.c-2(= 0)  [2/-2]
+      DO   Active object 1.SetX(Quick Backdrop 11.e0)  [2/4]
+      DO   Active object 1.SetY(Quick Backdrop 11.e1)  [2/5]
+
+  13  IF   Active object 1.c-27(zone (147,56)-(676,170), > 0)  [2/-27]
+      AND  Special.RestrictFor(1.00s)  [-1/-4]
+      DO   MORTUUM....SetColour(#00ff00)  [3/3]
+      DO   MORTUUM....SetColour(#008000)  [3/3]
+
+  14  IF   flash.c-13(anim 0 "Stopped")  [2/-13]
+      DO   flash.Destroy()  [2/24]
+
+  19  IF   Keyboard.MouseClicked(p32:0)  [-6/-5]
+      AND  fireball.c-2(= 0)  [2/-2]
+      DO   Create.CreateObject(fireball at Active object 1+(0,-51))  [-5/0]
+      DO   Create.CreateObject(fireball at Active object 1+(51,0))  [-5/0]
+      DO   Create.CreateObject(fireball at Active object 1+(0,55))  [-5/0]
+      DO   Create.CreateObject(fireball at Active object 1+(-46,0))  [-5/0]
+      DO   fireball.LookAt?(Active object 1+(-1,0))  [2/25]
+      DO   Sound.PlaySample("ball8")  [-2/0]
+      DO   Active object 1.a37(1)  [2/37]
+
+  20  IF   Active object 1.Collision([fireball])  [2/-18]
+      DO   fireball.Destroy()  [2/24]
+      DO   Create.CreateObject(Explode at fireball+(0,0))  [-5/0]
+
+  22  IF   fireball.Collision([fireball])  [2/-18]
+      DO   fireball.Destroy()  [2/24]
+      DO   Create.CreateObject(Explode at fireball+(0,0))  [-5/0]
+
+  23  IF   fireball.LeavingPlayfield(1)  [2/-12]
+      DO   fireball.Destroy()  [2/24]
+
+  24  IF   fireball.LeavingPlayfield(4)  [2/-12]
+      DO   fireball.Destroy()  [2/24]
+
+  25  IF   fireball.LeavingPlayfield(8)  [2/-12]
+      DO   fireball.Destroy()  [2/24]
+
+  27  IF   fireball.c-2(> 0)  [2/-2]
+      AND  Special.RestrictFor(0.60s)  [-1/-4]
+      DO   fireball.LookAt?(Active object 1+(0,0))  [2/25]
+
+  28  IF   Timer.TimerGreater(10.00s)  [-4/-1]
+      AND  Timer.Every(0.50s)  [-4/-4]
+      DO   Create.CreateObject(flash at Active object 1+(0,0))  [-5/0]
+
+  30  IF   Explode.c-13(anim 0 "Stopped")  [2/-13]
+      DO   Explode.Destroy()  [2/24]
+
+  36  IF   Timer.Every(26.00s)  [-4/-4]
+      AND  Timer.TimerLess(300.00s)  [-4/-2]
+      DO   Sound.PlaySample("ominous")  [-2/0]
+
+  37  IF   Timer.Every(5.00s)  [-4/-4]
+      AND  Special.Compare(random(100), < 5)  [-1/-3]
+      DO   MORTUUM....SetColour(#ff00ff)  [3/3]
+      DO   MORTUUM....SetColour(#800080)  [3/3]
+
+  38  IF   Timer.Every(10.00s)  [-4/-4]
+      AND  Active object 1.c-26(> 0)  [2/-26]
+      DO   Active object 1.a42(1)  [2/42]
+
+  39  IF   Active object 1.c-26(= 1)  [2/-26]
+      DO   Storyboard.JumpToFrame(1)  [-3/2]
+
+  42  IF   Timer.TimerEquals(10.00s)  [-4/-3]
+      DO   Sound.PlaySample("mort1")  [-2/0]
+
+  43  IF   Active object 1.c-25(= 1)  [2/-25]
+      AND  Active object 1.c-27(zone (241,545)-(402,594), > 0)  [2/-27]
+      DO   Special.Skip?()  [-1/0]
+      DO   Storyboard.EndApplication()  [-3/4]
+
+  44  IF   Active object 1.c-25(= 1)  [2/-25]
+      AND  Active object 1.c-27(zone (65,543)-(222,592), > 0)  [2/-27]
+      DO   Active object 1.a40(5)  [2/40]
+      DO   Sound.PlaySample("foghorn")  [-2/0]
+      DO   START....SetColour(#00ffff)  [3/3]
+
+  45  IF   Keyboard.KeyPressed(S)  [-6/-1]
+      DO   Active object 1.a40(5)  [2/40]
+      DO   Sound.PlaySample("foghorn")  [-2/0]
+
+  46  IF   Keyboard.KeyPressed(Space)  [-6/-1]
+      DO   Sound.PlaySample("foghorn")  [-2/0]
+      DO   Active object 1.a40(5)  [2/40]
+
+  47  IF   Keyboard.KeyPressed(Q)  [-6/-1]
+      DO   Storyboard.EndApplication()  [-3/4]
+
+  48  IF   Active object 2.LeavingPlayfield(4)  [2/-12]
+      DO   Active object 2.Stop()  [2/6]
+
+  49  IF   Active object 2.LeavingPlayfield(1)  [2/-12]
+      DO   Active object 2.Stop()  [2/6]
+
+  50  IF   Active object 2.LeavingPlayfield(2)  [2/-12]
+      DO   Active object 2.Stop()  [2/6]
+
+  51  IF   Active object 2.LeavingPlayfield(8)  [2/-12]
+      DO   Active object 2.Stop()  [2/6]
+
+  52  IF   Active object 2.c-17()  [2/-17]
+      DO   Active object 2.Stop()  [2/6]
+
+  53  IF   Active object 3.LeavingPlayfield(4)  [2/-12]
+      DO   Active object 3.Stop()  [2/6]
+
+  54  IF   Active object 3.LeavingPlayfield(1)  [2/-12]
+      DO   Active object 3.Stop()  [2/6]
+
+  55  IF   Active object 3.LeavingPlayfield(2)  [2/-12]
+      DO   Active object 3.Stop()  [2/6]
+
+  56  IF   Active object 3.LeavingPlayfield(8)  [2/-12]
+      DO   Active object 3.Stop()  [2/6]
+
+  57  IF   Active object 3.c-17()  [2/-17]
+      DO   Active object 3.Stop()  [2/6]
+
+  58  IF   Timer.TimerEquals(0.10s)  [-4/-3]
+      DO   Player.SetLives(0)  [-7/1]
+      DO   Player.SetScore(0)  [-7/0]
+      DO   Player.SetScore(0)  [-7/0]
+      DO   Player.SetLives(1)  [-7/1]
+      DO   Player.SetLives(0)  [-7/1]
+      DO   Player.IgnoreControls()  [-7/2]
+      DO   Player.IgnoreControls()  [-7/2]
+
+  59  IF   fireball.c-17()  [2/-17]
+      DO   fireball.Stop()  [2/6]
+
+  60  IF   fireball.c-3()  [2/-3]
+      DO   Active object 1.a37(0)  [2/37]
+
+  62  IF   Timer.Every(90.00s)  [-4/-4]
+      AND  Timer.TimerGreater(300.00s)  [-4/-1]
+      DO   Sound.PlaySample("ominous")  [-2/0]
+
+  68  IF   Timer.Every(0.20s)  [-4/-4]
+      DO   skull 2.LookAt?(Active object 1+(0,0))  [2/25]
+
+  70  IF   Keyboard.MouseClickedInZone(p32:0, zone (421,547)-(576,593))  [-6/-6]
+      DO   Arrow keys move Q  ....SetParagraph(0)  [3/4]
+      DO   text counter.SetCounter(1)  [7/0]
+      DO   HELP....SetColour(#800000)  [3/3]
+      DO   CONTROLS....SetColour(#00ffff)  [3/3]
+      DO   More.......SetColour(#800000)  [3/3]
+
+  71  IF   Keyboard.MouseClickedInZone(p32:0, zone (596,549)-(744,589))  [-6/-6]
+      DO   Arrow keys move Q  ....SetParagraph(1)  [3/4]
+      DO   text counter.SetCounter(2)  [7/0]
+      DO   Create.CreateObject(Active object 5 at (662,312))  [-5/0]
+      DO   CONTROLS....SetColour(#800000)  [3/3]
+      DO   HELP....SetColour(#00ffff)  [3/3]
+
+  72  IF   Keyboard.MouseClickedInZone(p32:0, zone (623,499)-(737,537))  [-6/-6]
+      AND  text counter.CompareCounter(<> 1)  [7/-1]
+      DO   text counter.AddCounter(1)  [7/1]
+
+  73  IF   text counter.CompareCounter(= 3)  [7/-1]
+      AND  Special.OnlyOneActionWhenLooping()  [-1/-7]
+      DO   Arrow keys move Q  ....SetParagraph(2)  [3/4]
+      DO   Create.CreateObject(spearman at (254,383))  [-5/0]
+      DO   Create.CreateObject(crossbow at (315,384))  [-5/0]
+      DO   Create.CreateObject(soul at (574,392))  [-5/0]
+      DO   Create.CreateObject(pentaflash 2 at (495,440))  [-5/0]
+      DO   Create.CreateObject(gate at (303,495))  [-5/0]
+
+  75  IF   text counter.CompareCounter(<> 3)  [7/-1]
+      DO   gate.Destroy()  [2/24]
+      DO   spearman.Destroy()  [2/24]
+      DO   crossbow.Destroy()  [2/24]
+      DO   soul.Destroy()  [2/24]
+      DO   pentaflash 2.Destroy()  [2/24]
+
+  76  IF   text counter.CompareCounter(<> 2)  [7/-1]
+      DO   Active object 5.Destroy()  [2/24]
+
+  96  IF   text counter.CompareCounter(= 4)  [7/-1]
+      AND  Special.OnlyOneActionWhenLooping()  [-1/-7]
+      DO   Arrow keys move Q  ....SetParagraph(3)  [3/4]
+      DO   Create.CreateObject(wizard at (252,358))  [-5/0]
+      DO   Create.CreateObject(Potion at (494,358))  [-5/0]
+
+  97  IF   text counter.CompareCounter(= 5)  [7/-1]
+      DO   Arrow keys move Q  ....SetParagraph(4)  [3/4]
+
+  98  IF   text counter.CompareCounter(= 6)  [7/-1]
+      DO   Arrow keys move Q  ....SetParagraph(5)  [3/4]
+
+  99  IF   text counter.CompareCounter(= 7)  [7/-1]
+      DO   Arrow keys move Q  ....SetParagraph(6)  [3/4]
+
+ 100  IF   text counter.CompareCounter(= 8)  [7/-1]
+      DO   Arrow keys move Q  ....SetParagraph(7)  [3/4]
+
+ 101  IF   text counter.CompareCounter(= 9)  [7/-1]
+      DO   Arrow keys move Q  ....SetParagraph(8)  [3/4]
+
+ 102  IF   text counter.CompareCounter(<> 4)  [7/-1]
+      DO   wizard.Destroy()  [2/24]
+      DO   Potion.Destroy()  [2/24]
+
+ 105  IF   text counter.CompareCounter(= 10)  [7/-1]
+      DO   Arrow keys move Q  ....SetParagraph(9)  [3/4]
+
+ 106  IF   text counter.CompareCounter(= 11)  [7/-1]
+      DO   Arrow keys move Q  ....SetParagraph(10)  [3/4]
+
+ 107  IF   text counter.CompareCounter(= 12)  [7/-1]
+      DO   Arrow keys move Q  ....SetParagraph(11)  [3/4]
+
+ 108  IF   text counter.CompareCounter(= 13)  [7/-1]
+      DO   Arrow keys move Q  ....SetParagraph(12)  [3/4]
+
+ 109  IF   text counter.CompareCounter(> 1)  [7/-1]
+      DO   More.......SetColour(#00ffff)  [3/3]
+
+ 110  IF   text counter.CompareCounter(> 14)  [7/-1]
+      DO   Special.Skip?()  [-1/0]
+      DO   text counter.SetCounter(2)  [7/0]
+
+ 111  IF   Timer.Every(45.00s)  [-4/-4]
+      DO   Sound.PlayLoopingSample("hit4", 2)  [-2/4]
+
+ 112  IF   text counter.CompareCounter(= 14)  [7/-1]
+      DO   Arrow keys move Q  ....SetParagraph(13)  [3/4]
+
+ 113  IF   Keyboard.KeyPressed(3)  [-6/-1]
+      DO   Player.SetLives(3)  [-7/1]
+      DO   Player.SetLives(3)  [-7/1]
+      DO   Storyboard.JumpToFrame(4)  [-3/2]
+
+ 114  IF   Keyboard.KeyPressed(5)  [-6/-1]
+      DO   Player.SetLives(5)  [-7/1]
+      DO   Player.SetLives(5)  [-7/1]
+      DO   Storyboard.JumpToFrame(6)  [-3/2]

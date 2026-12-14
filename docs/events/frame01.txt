@@ -1,0 +1,226 @@
+Frame 2 ""  800x600
+
+Objects:
+    0 Quick Backdrop 1             quick_backdrop
+    1 SCORE:...                    text
+    2 body count                   score
+    3 level                        counter
+    4 Active object 1              active
+    5 Active object 2              active
+    6 You made it to level...      text
+    7 previous score               counter
+    8 carnage bonus                counter
+    9 + CARNAGE BONUS:...          text
+   10 Quick Backdrop 2             quick_backdrop
+   11 TOTAL SCORE:...              text
+   12 total score                  counter
+   13 high score                   counter
+   14 You didn't beat the ...      text
+   15 points!...                   text
+   16 star1                        active
+   17 star2                        active
+   18 star3                        active
+   19 Active object 3              active
+   20 GAME OVER...                 text
+   21 GAME OVER...                 text
+   22 Press SPACE to conti...      text
+   23 Freed from the Mortu...      text
+   24 If you enjoyed playi...      text
+   25 Quick Backdrop 3             quick_backdrop
+   26 Rank:...                     text
+   27 NECROMORON ...               text
+
+Events:
+
+   0  IF   Timer.TimerEquals(10.00s)  [-4/-3]
+      DO   Player.IgnoreControls()  [-7/2]
+      DO   Player.IgnoreControls()  [-7/2]
+
+   1  IF   Active object 1.LeavingPlayfield(4)  [2/-12]
+      DO   Active object 1.Stop()  [2/6]
+
+   2  IF   Active object 1.LeavingPlayfield(1)  [2/-12]
+      DO   Active object 1.Stop()  [2/6]
+
+   3  IF   Active object 1.LeavingPlayfield(2)  [2/-12]
+      DO   Active object 1.Stop()  [2/6]
+
+   4  IF   Active object 1.LeavingPlayfield(8)  [2/-12]
+      DO   Active object 1.Stop()  [2/6]
+
+   5  IF   Active object 1.c-17()  [2/-17]
+      DO   Active object 1.Stop()  [2/6]
+
+   6  IF   Active object 2.LeavingPlayfield(4)  [2/-12]
+      DO   Active object 2.Stop()  [2/6]
+
+   7  IF   Active object 2.LeavingPlayfield(1)  [2/-12]
+      DO   Active object 2.Stop()  [2/6]
+
+   8  IF   Active object 2.LeavingPlayfield(2)  [2/-12]
+      DO   Active object 2.Stop()  [2/6]
+
+   9  IF   Active object 2.LeavingPlayfield(8)  [2/-12]
+      DO   Active object 2.Stop()  [2/6]
+
+  10  IF   Active object 2.c-17()  [2/-17]
+      DO   Active object 2.Stop()  [2/6]
+
+  11  IF   Timer.TimerEquals(0.10s)  [-4/-3]
+      DO   level.SetCounter(Quick Backdrop 1.e1)  [7/0]
+      DO   previous score.SetCounter(Quick Backdrop 1.e0)  [7/0]
+      DO   carnage bonus.SetCounter(SCORE:....e0)  [7/0]
+
+  12  IF   Timer.TimerEquals(0.20s)  [-4/-3]
+      DO   total score.SetCounter(previous score.value)  [7/0]
+
+  13  IF   Timer.TimerEquals(0.30s)  [-4/-3]
+      AND  total score.CompareCounter(> body count.e0)  [7/-1]
+      DO   high score.SetCounter(total score.value)  [7/0]
+      DO   Player.SetScore(total score.value)  [-7/0]
+      DO   You didn't beat the ....SetParagraph(1)  [3/4]
+
+  14  IF   Timer.TimerEquals(0.30s)  [-4/-3]
+      AND  total score.CompareCounter(<= body count.e0)  [7/-1]
+      DO   high score.SetCounter(body count.e0)  [7/0]
+
+  15  IF   star1.LeavingPlayfield(4)  [2/-12]
+      DO   star1.a10()  [2/10]
+      DO   star1.SetSpeed(random(30) + 5)  [2/8]
+
+  16  IF   star1.LeavingPlayfield(1)  [2/-12]
+      DO   star1.a10()  [2/10]
+      DO   star1.SetSpeed(random(30) + 5)  [2/8]
+
+  17  IF   star1.LeavingPlayfield(2)  [2/-12]
+      DO   star1.a10()  [2/10]
+      DO   star1.SetSpeed(random(30) + 5)  [2/8]
+
+  18  IF   star1.LeavingPlayfield(8)  [2/-12]
+      DO   star1.a10()  [2/10]
+      DO   star1.SetSpeed(random(30) + 5)  [2/8]
+
+  19  IF   star1.c-17()  [2/-17]
+      DO   star1.Stop()  [2/6]
+
+  20  IF   star1.Collision([star1])  [2/-18]
+      DO   star1.Bounce()  [2/11]
+
+  21  IF   star2.LeavingPlayfield(4)  [2/-12]
+      DO   star2.a10()  [2/10]
+      DO   star2.SetSpeed(random(10) + 3)  [2/8]
+
+  22  IF   star2.LeavingPlayfield(1)  [2/-12]
+      DO   star2.a10()  [2/10]
+      DO   star2.SetSpeed(random(10) + 3)  [2/8]
+
+  23  IF   star2.LeavingPlayfield(2)  [2/-12]
+      DO   star2.a10()  [2/10]
+
+  24  IF   star2.LeavingPlayfield(8)  [2/-12]
+      DO   star2.a10()  [2/10]
+      DO   star2.SetSpeed(random(10) + 3)  [2/8]
+
+  25  IF   star2.c-17()  [2/-17]
+      DO   star2.Stop()  [2/6]
+
+  28  IF   star3.LeavingPlayfield(4)  [2/-12]
+      DO   star3.a10()  [2/10]
+      DO   star3.SetSpeed(random(30) + 50)  [2/8]
+      DO   star3.SetDirection(dirs 0000fffe)  [2/2]
+
+  29  IF   star3.LeavingPlayfield(1)  [2/-12]
+      DO   star3.a10()  [2/10]
+      DO   star3.SetSpeed(random(30) + 50)  [2/8]
+      DO   star3.SetDirection(dirs 00fffe00)  [2/2]
+
+  30  IF   star3.LeavingPlayfield(2)  [2/-12]
+      DO   star3.a10()  [2/10]
+      DO   star3.SetSpeed(random(30) + 50)  [2/8]
+      DO   star3.SetDirection(dirs fe0000ff)  [2/2]
+
+  31  IF   star3.LeavingPlayfield(8)  [2/-12]
+      DO   star3.a10()  [2/10]
+      DO   star3.SetSpeed(random(30) + 50)  [2/8]
+      DO   star3.SetDirection(dirs 0000fffe)  [2/2]
+
+  32  IF   star3.c-17()  [2/-17]
+      DO   star3.Stop()  [2/6]
+
+  34  IF   star3.Collision([star3])  [2/-18]
+      DO   star3.Bounce()  [2/11]
+
+  36  IF   Active object 3.LeavingPlayfield(4)  [2/-12]
+      DO   Active object 3.a10()  [2/10]
+
+  38  IF   Active object 3.LeavingPlayfield(2)  [2/-12]
+      DO   Active object 3.a10()  [2/10]
+
+  44  IF   Active object 3.c-13(anim 0 "Stopped")  [2/-13]
+      DO   Active object 3.Destroy()  [2/24]
+
+  48  IF   Timer.TimerEquals(10.00s)  [-4/-3]
+      DO   Sound.PlayLoopingSample("ominous", 1000)  [-2/4]
+
+  49  IF   Timer.Every(60.00s)  [-4/-4]
+      AND  Timer.TimerGreater(50.00s)  [-4/-1]
+      DO   Sound.PlaySample("foghorn")  [-2/0]
+
+  51  IF   Timer.Every(72.00s)  [-4/-4]
+      AND  Timer.TimerGreater(120.00s)  [-4/-1]
+      DO   Sound.PlaySample("spell2")  [-2/0]
+
+  52  IF   Timer.Every(35.00s)  [-4/-4]
+      AND  Timer.TimerGreater(200.00s)  [-4/-1]
+      DO   Sound.PlayLoopingSample("ball8", 2)  [-2/4]
+
+  53  IF   Timer.Every(47.70s)  [-4/-4]
+      AND  Timer.TimerGreater(260.00s)  [-4/-1]
+      DO   Sound.PlaySample("fluxboil")  [-2/0]
+
+  55  IF   Timer.Every(20.00s)  [-4/-4]
+      AND  Timer.TimerGreater(400.00s)  [-4/-1]
+      DO   Sound.PlaySample("hit4")  [-2/0]
+
+  57  IF   Keyboard.KeyPressed(Space)  [-6/-1]
+      DO   Storyboard.JumpToFrame(0)  [-3/2]
+
+  58  IF   Timer.TimerEquals(0.20s)  [-4/-3]
+      AND  Player.CompareLives(= 11)  [-7/-3]
+      DO   Player.SetLives(10)  [-7/1]
+      DO   level.SetCounter(10)  [7/0]
+      DO   Freed from the Mortu....SetPosition((82,428))  [3/1]
+      DO   If you enjoyed playi....SetPosition((22,518))  [3/1]
+      DO   GAME OVER....SetParagraph(1)  [3/4]
+      DO   GAME OVER....SetParagraph(1)  [3/4]
+      DO   Sound.PlayLoopingSample("crowdchr", 4)  [-2/4]
+
+  59  IF   total score.CompareCounter(< 500)  [7/-1]
+      DO   NECROMORON ....SetParagraph(0)  [3/4]
+
+  60  IF   total score.CompareCounter(> 499)  [7/-1]
+      DO   NECROMORON ....SetParagraph(1)  [3/4]
+
+  61  IF   total score.CompareCounter(> 3000)  [7/-1]
+      DO   NECROMORON ....SetParagraph(2)  [3/4]
+
+  62  IF   total score.CompareCounter(> 10000)  [7/-1]
+      DO   NECROMORON ....SetParagraph(3)  [3/4]
+
+  63  IF   total score.CompareCounter(> 50000)  [7/-1]
+      DO   NECROMORON ....SetParagraph(4)  [3/4]
+
+  64  IF   total score.CompareCounter(> 100000)  [7/-1]
+      DO   NECROMORON ....SetParagraph(5)  [3/4]
+
+  65  IF   total score.CompareCounter(> 225000)  [7/-1]
+      DO   NECROMORON ....SetParagraph(6)  [3/4]
+
+  66  IF   total score.CompareCounter(> 500000)  [7/-1]
+      DO   NECROMORON ....SetParagraph(7)  [3/4]
+
+  67  IF   total score.CompareCounter(> 750000)  [7/-1]
+      DO   NECROMORON ....SetParagraph(8)  [3/4]
+
+  68  IF   total score.CompareCounter(> 1000000)  [7/-1]
+      DO   NECROMORON ....SetParagraph(9)  [3/4]
