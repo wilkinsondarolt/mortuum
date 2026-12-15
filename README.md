@@ -108,3 +108,10 @@ For that, download https://www.old-games.com/download/10419/mortuum ("Easy Setup
   title and game-over screens, `hud.gd` the status panels and pause menu, `ui.gd` the look they
   share, `player.gd` and `enemy.gd` the bodies, `rig.gd` the limbs, gait and cloth they
   share, `skull_rig.gd` and `enemy_rig.gd` the player's and the enemies' animation, `bot.gd` plays the `--demo`.
+
+## Licence
+
+This project's own code and documentation are under the [MIT licence](LICENSE). It does not cover
+*Mortuum* itself: the game, its art, sounds, text and design belong to Jason Kapalka, and the
+Klik & Play runtime and stock art to their own owners. That includes anything the tools extract
+from the game, and the game's text and logic decoded in `docs/events/`.
