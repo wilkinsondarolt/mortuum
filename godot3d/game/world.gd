@@ -199,6 +199,7 @@ func _update_intro(dt: float) -> void:
 	if intro <= 0:
 		player.visible = true
 		player.process_mode = Node.PROCESS_MODE_INHERIT
+		player.model.summoned()
 		for i in 6: puff(player.global_position + Vector3(rng.randf_range(-1.2, 1.2), 1, rng.randf_range(-1.2, 1.2)), Color("#ffa020"), 0.8)
 		sound("cannon2")
 
@@ -401,10 +402,12 @@ func _update_spells(dt: float) -> void:
 	_fire_wait -= dt
 	if spell == 1 and c.cast and _fire_wait <= 0 and count("fire") < 12:
 		_fire_wait = 0.07
+		player.model.cast(false)
 		soul = max(0, soul - rand(2))
 		shoot("fire", from, aim.rotated(Vector3.UP, rng.randf_range(-0.08, 0.08)), 16.8, null)
 		sound("fireball")
 	if not cast_pressed: return
+	if spell > 1: player.model.cast(spell >= 3)
 	if spell == 2:
 		soul -= 3
 		shoot("lightning", from, aim, 33.0, null)
@@ -602,7 +605,7 @@ func _update_pickups(dt: float) -> void:
 				score += 50
 				soul = min(120, soul + 10)
 				sound("aahh" if rand(3) else "yes1")
-				player.model.get_node("Head").scale = Vector3.ONE * 1.25
+				player.model.gulp()
 		else:
 			p.vel = p.vel.move_toward(Vector3.ZERO, 2 * dt)
 			n.rotation.y += dt * 2
@@ -610,9 +613,6 @@ func _update_pickups(dt: float) -> void:
 			(n.get_node("Liquid") as MeshInstance3D).material_override = Models.mat(POTION_COLORS[p.color_i], 3)
 			if age > 12:
 				puff(n.position, Color.WHITE, 0.6); _remove_pickup(p)
-	if player.visible:
-		var head := player.model.get_node("Head") as Node3D
-		head.scale = head.scale.lerp(Vector3.ONE, 0.1)
 
 
 # --- angels: they come for those who linger past five minutes ---

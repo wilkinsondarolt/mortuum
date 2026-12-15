@@ -56,7 +56,9 @@ func run(m: Main) -> void:
 	await _run_while_dying()
 	await _title_menu()
 	await _game_over_screen()
+	await _ui()
 	await _bot_walks_around_walls()
+	await _skull_moves()
 	print("all passed" if failed == 0 else "%d failed" % failed)
 	get_tree().quit(1 if failed else 0)
 
@@ -336,3 +338,136 @@ func _bot_walks_around_walls() -> void:
 				await ticks(1)
 			if not there: missed.append("level %d: %s" % [level, aim])
 	check(missed.is_empty(), "the bot finds its way around the walls of every level %s" % str(missed))
+
+
+# The skull's animation: planted feet stay put, the weapon hand holds the weapon, and the body
+# shows a dash, a spell, a blow and dying.
+func _skull_moves() -> void:
+	var w := await quiet_level(2)
+	var p := w.player
+	var rig: SkullRig = p.model
+	var c := p.controls
+	face_open(w, 9)
+	var start := p.global_position
+	await ticks(60)
+	var still: bool = rig.feet[0].y < 0.08 and rig.feet[1].y < 0.08
+	c.move = Vector2(0, 1)
+	await ticks(20)
+	var slid := 0.0
+	var planted := 0
+	var lifted := 0.0
+	var was := []
+	for i in 40:
+		await ticks(1)
+		var now: Array = rig.feet.map(func(f): return p.to_global(f))
+		for f in 2:
+			lifted = maxf(lifted, rig.feet[f].y)
+			if not was.is_empty() and now[f].y < p.global_position.y + 0.07 and was[f].y < p.global_position.y + 0.07:
+				slid += Vector2(now[f].x - was[f].x, now[f].z - was[f].z).length()
+				planted += 1
+		was = now
+	c.move = Vector2.ZERO
+	var ran := p.global_position.distance_to(start)
+	check(still and ran > 4 and lifted > 0.15 and planted > 10 and slid / planted < 0.03,
+		"the skull stands, then runs with planted feet that stay put (%.3f m a tick, body %.3f)" % [slid / maxi(1, planted), Player.SPEED / 60])
+
+	p.global_position = w.arena.center
+	var off := 0.0
+	var twist := [0.0, 0.0]
+	for kind in [1, 2, 3, 4]:
+		p.set_weapon(kind)
+		for hand in 2:
+			c.swap_hand = true
+			await ticks(1)
+			c.swap_hand = false
+			for i in 80:
+				c.swing_left = i / 20 % 2 == 0
+				c.swing_right = not c.swing_left
+				await ticks(1)
+				if i < 20: continue
+				off = maxf(off, rig.hands[1 if p.hand > 0 else 0].distance_to(p.weapon_pivot.transform * p.weapon_node.position))
+				twist = [minf(twist[0], rig.body.rotation.y), maxf(twist[1], rig.body.rotation.y)]
+	c.swing_left = false; c.swing_right = false
+	check(off < 0.08 and twist[0] < -0.4 and twist[1] > 0.4, "its hand stays on every weapon (%.2f m off at most) and its body turns into the swing" % off)
+
+	p.set_weapon(1)
+	await ticks(60)
+	var upright := rig.body.rotation.x
+	c.move = Vector2(0, 1); c.dash = true
+	await ticks(1)
+	c.dash = false
+	await ticks(8)
+	var dashed := rig.body.rotation.x
+	c.move = Vector2.ZERO
+	await ticks(50)
+	w.soul = 50; w.spell = 1; c.cast = true
+	await ticks(12)
+	var casting: bool = rig.palm_glow.visible and rig.hands[0].y > 1.1 and rig.hands[0].z < -0.4
+	c.cast = false
+	await ticks(60)
+	p.knock_back(-p.forward())
+	await ticks(6)
+	var reeled := rig.body.rotation.x
+	await ticks(60)
+	w.time = 20; w.life = 6
+	await ticks(100)
+	var hunched := rig.body.rotation.x
+	check(dashed < upright - 0.15 and casting and reeled > upright + 0.1 and hunched < upright - 0.15,
+		"it leans into a dash, raises a hand to cast, reels from a blow and doubles up dying")
+	var t := Time.get_ticks_usec()
+	for i in 200: rig.update(1.0 / 60)
+	var cost := (Time.get_ticks_usec() - t) / 200.0
+	check(cost < 2000, "posing it takes %.2f ms" % (cost / 1000))
+
+
+func click(at: Vector2) -> void:
+	var e := InputEventMouseButton.new()
+	e.button_index = MOUSE_BUTTON_LEFT
+	e.pressed = true
+	e.position = at
+	main._unhandled_input(e)
+
+
+# The menus and the HUD: buttons under the pointer, the pause menu's three choices, and what the
+# HUD notices by watching the world.
+func _ui() -> void:
+	main._show_title()
+	var st := main.stage
+	st.mouse = Vector2(140, 570)
+	var on_start := st.hovered() == "START"
+	st.mouse = Vector2(680, 520)
+	var on_more := st.hovered() == "More..."
+	st.mouse = Vector2(400, 300)
+	check(on_start and on_more and st.hovered() == "", "the title's buttons know when the pointer is over them")
+
+	var w := await quiet_level(1)
+	var hud := main.hud
+	await ticks(3)
+	var calm: bool = hud._hurt == 0 and not hud._low(w) and hud._ready_flash[2] == 0
+	w.life = 5
+	w.soul = 11
+	await ticks(3)
+	check(calm and hud._hurt > 0 and hud._low(w) and hud._ready_flash[2] > 0 and hud._ready_flash[3] == 0,
+		"the HUD notices a wound, low life and a spell coming within reach")
+
+	key(KEY_ESCAPE)
+	var paused: bool = w.paused and hud.pause_sel == 0
+	var at := w.time
+	await ticks(5)
+	var frozen := w.time == at
+	key(KEY_DOWN)
+	key(KEY_ENTER)
+	var helped: bool = main.help and hud.pause_sel == 1
+	key(KEY_ESCAPE)
+	var back: bool = not main.help and w.paused
+	var buttons := hud.pause_rects(hud.get_viewport_rect().size)
+	click(buttons[0].position - Vector2(20, 20))
+	var missed := w.paused
+	click(buttons[0].get_center())
+	var resumed := not w.paused
+	key(KEY_ESCAPE)
+	var high := main.high_score
+	click(buttons[2].get_center())
+	await ticks(2)
+	check(paused and frozen and helped and back and missed and resumed and main.scene == "title" and main.world == null and main.high_score == high,
+		"the pause menu resumes, shows the help, and quits to the title without scoring")

@@ -209,7 +209,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		match event.physical_keycode:
 			KEY_F1:
 				help = not help
-				if world: world.paused = help or world.paused
+				if help and scene == "level" and world: _pause(true)      # closing it leaves the pause menu
 				return
 			KEY_M:
 				muted = not muted
@@ -217,10 +217,16 @@ func _unhandled_input(event: InputEvent) -> void:
 				return
 			KEY_ESCAPE:
 				if help: help = false
-				if scene == "level" and world:
-					world.paused = not world.paused
-					_capture(not world.paused and not demo)
+				elif scene == "level" and world: _pause(not world.paused)
 				return
+		if help: return
+		if scene == "level" and world and world.paused:
+			var n := Hud.PAUSE_ITEMS.size()
+			match event.physical_keycode:
+				KEY_UP, KEY_W: _pause_point(wrapi(hud.pause_sel - 1, 0, n))
+				KEY_DOWN, KEY_S: _pause_point(wrapi(hud.pause_sel + 1, 0, n))
+				KEY_ENTER, KEY_KP_ENTER, KEY_SPACE: _pause_choice(hud.pause_sel)
+			return
 		if scene == "title":
 			match event.physical_keycode:
 				KEY_ENTER, KEY_KP_ENTER, KEY_SPACE: _enter(1)
@@ -238,14 +244,46 @@ func _unhandled_input(event: InputEvent) -> void:
 			stage.click(stage.mouse)
 		elif scene == "level" and world:
 			if world.paused:
-				world.paused = false
-				_capture(not demo)
+				if event.button_index == MOUSE_BUTTON_LEFT: _pause_choice(hud.pause_hit(event.position))
 			elif event.button_index == MOUSE_BUTTON_WHEEL_UP: world.choose_weapon(world.weapon + 1)
 			elif event.button_index == MOUSE_BUTTON_WHEEL_DOWN: world.choose_weapon(world.weapon - 1)
 	elif event is InputEventMouseMotion and scene == "title": stage.mouse = stage.to_stage(event.position)
+	elif event is InputEventMouseMotion and scene == "level" and world and world.paused and not help:
+		_pause_point(hud.pause_hit(event.position))
 	elif event is InputEventMouseMotion and scene == "level" and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
 		_turn -= event.relative.x * MOUSE_SENS
 		_pitch -= event.relative.y * MOUSE_SENS
+
+
+func _pause(on: bool) -> void:
+	world.paused = on
+	_capture(not on and not demo)
+
+
+# Light a button of the pause menu (see Hud.PAUSE_ITEMS).
+func _pause_point(i: int) -> void:
+	if i < 0 or i == hud.pause_sel: return
+	hud.pause_sel = i
+	play("click3")
+
+
+func _pause_choice(i: int) -> void:
+	if i < 0: return
+	play("click3")
+	match i:
+		0: _pause(false)
+		1: help = true
+		2: quit_to_title()
+
+
+# Leave a game unfinished: nothing is scored.
+func quit_to_title() -> void:
+	if world:
+		world.queue_free()
+		remove_child(world)
+		world = null
+	bot = null
+	_show_title()
 
 
 func _enter(level: int) -> void:

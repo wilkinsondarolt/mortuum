@@ -54,26 +54,7 @@ static func node(name := "") -> Node3D:
 	return n
 
 
-# --- the player: a hooded skull in a blood-red cloak ---
-
-static func skull() -> Node3D:
-	var root := node("Skull")
-	var cloak := mat(Color("#7a0a14"), 0, 0.9)
-	var bone := mat(Color("#e8e0c8"), 0, 0.6)
-	part(root, cyl(0.22, 0.55, 1.25, 8), cloak, Vector3(0, 0.62, 0))
-	part(root, cyl(0.0, 0.42, 0.5, 8), cloak, Vector3(0, 1.45, 0.06))                 # hood
-	var head := node("Head")
-	head.position = Vector3(0, 1.42, -0.06)
-	root.add_child(head)
-	part(head, sphere(0.25), bone)
-	part(head, box(0.3, 0.1, 0.2), bone, Vector3(0, -0.2, -0.04), Vector3.ZERO, "Jaw")
-	for s in [-1, 1]:
-		part(head, sphere(0.075), mat(Color.BLACK), Vector3(0.09 * s, 0.03, -0.2))
-		part(head, sphere(0.035), mat(Color("#ff2010"), 6), Vector3(0.09 * s, 0.03, -0.24), Vector3.ZERO, "Eye")
-	part(root, capsule(0.08, 0.55), bone, Vector3(-0.42, 1.0, -0.05), Vector3(0.3, 0, 0.5))   # arms
-	part(root, capsule(0.08, 0.55), bone, Vector3(0.42, 1.0, -0.05), Vector3(0.3, 0, -0.5))
-	return root
-
+# --- the player's weapons (its body is in skull_rig.gd) ---
 
 # Weapons lie along -Z from the hand at the origin. Returns [node, reach].
 static func weapon(kind: int) -> Array:

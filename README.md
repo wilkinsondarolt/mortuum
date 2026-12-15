@@ -87,4 +87,6 @@ Download it from https://www.old-games.com/download/10419/mortuum ("Easy Setup",
   `data.gd` loads `web/data/` and packs the collision masks.
 - `godot3d/game/`: the 3D version. `arena.gd` turns a level's obstacles into walls,
   `models.gd` builds every model from primitives, `world.gd` holds the rules, `stage.gd` the
-  title and game-over screens, `player.gd` and `enemy.gd` the bodies, `bot.gd` plays the `--demo`.
+  title and game-over screens, `hud.gd` the status panels and pause menu, `ui.gd` the look they
+  share, `player.gd` and `enemy.gd` the bodies, `skull_rig.gd` the player's skeleton and
+  animation, `bot.gd` plays the `--demo`.

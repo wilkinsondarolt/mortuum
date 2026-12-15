@@ -48,7 +48,7 @@ var stunned := 0.0                # no control while knocked back
 var invulnerable := 0.0
 var blade_hit_wall := false
 
-var model: Node3D
+var model: SkullRig               # the animated body; it follows, the rules are here
 var weapon_pivot: Node3D
 var weapon_node: Node3D
 var eyes_light: OmniLight3D
@@ -62,7 +62,8 @@ func _init() -> void:
 	cs.shape = shape
 	cs.position.y = 0.9
 	add_child(cs)
-	model = Models.skull()
+	model = SkullRig.new()
+	model.player = self
 	add_child(model)
 	weapon_pivot = Node3D.new()
 	weapon_pivot.position = Vector3(HAND_X, BLADE_Y, -0.1)
@@ -85,6 +86,7 @@ func set_weapon(kind: int) -> void:
 	weapon_node = w[0]
 	reach = w[1]
 	weapon_pivot.add_child(weapon_node)
+	model.draw_weapon()
 
 
 func forward() -> Vector3:
@@ -146,6 +148,7 @@ func _physics_process(dt: float) -> void:
 		hand = -hand
 		swing = -swing
 		swing_vel = -swing_vel
+		model.swap_hands(hand)
 		world.sound("sharpen")
 	weapon_pivot.position.x = HAND_X * hand
 	var w: Dictionary = world.weapon_stats()
@@ -180,6 +183,8 @@ func _physics_process(dt: float) -> void:
 		_whooshed = true
 	if absf(blade_speed()) < 5: _whooshed = false
 
+	model.update(dt)
+
 var _whooshed := false
 
 
@@ -192,3 +197,4 @@ func knock_back(dir: Vector3, strength := 7.0, time := 0.35) -> void:
 	knock = Vector3(dir.x, 0, dir.z).normalized() * strength
 	velocity.y = maxf(velocity.y, 2.5)
 	stunned = time
+	model.flinch(dir)

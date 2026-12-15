@@ -1,6 +1,7 @@
 # The original's flat screens over the 3D view: the title with its menu and animations, the game-over
 # screen with its stars, and the gateway banner. Everything is laid out on the 1995 800 x 600
-# screen, scaled up and centred, and runs at the original's 50 updates a second.
+# screen, scaled up and centred, and runs at the original's 50 updates a second. The words, sprites
+# and sounds are the original's; the plates, buttons and type are ui.gd's, like the HUD's.
 class_name Stage
 extends Control
 
@@ -15,9 +16,11 @@ const LAST_PAGE := 14
 # Title pages (by paragraph) where the 3D version differs from what the original says
 const PAGES := {
 	0: "W A S D - Walk;  the mouse turns you\nLeft / right click - Swing weapon; hold to swing harder\nE - Cast selected spell        Q - Cycle through spells\n1  2  3 - Choose weapon (sword, mace, axe)\nSPACE - Jump      SHIFT - Dash      F - Swap hands\n\nESC to pause the game\nF1 for more help",
-	5: "*Gameplay*\n\nThe SOULS bar in the lower left corner displays your MAGIC strength.\n\nBelow it is your MIGHT. To permanently increase it, you must completely fill your Magic bar. Your might affects the damage and speed of your swings.",
-	6: "*Gameplay*\n\nAbove the Souls bar are your SHIELD and LIFE. Both will regenerate over time, but regaining Life will cost you Magic points. If your Life runs out you'll be banished to the Mortuum for another millennium...",
-	7: "*Gameplay*\n\nIn the lower left corner is your SPELL. Q cycles through the four different spells, and the white mark on the Souls bar shows the required strength. The spell's name glows red when you have enough power to cast it.",
+	2: "*Gameplay*\n\nKill GUARDS to release SOULS\n\nCollect SOULS to charge your MAGIC\n\nCast a GATE spell to escape to the next level",
+	3: "*Gameplay*\n\nKill WIZARDS to release POTIONS\n\nCollect potions for temporary power-ups:\n   MIGHT increases your strength to maximum\n   SHIELD makes you invulnerable\n   HAMMER gives you the Sun Hammer",
+	5: "*Gameplay*\n\nThe SOULS bar at the bottom of the screen displays your MAGIC strength.\n\nIn the lower left corner is your MIGHT. To permanently increase it, you must completely fill your Souls bar. Your might affects the damage and speed of your swings.",
+	6: "*Gameplay*\n\nAbove your Might are your SHIELD and LIFE. Both will regenerate over time, but regaining Life will cost you Magic points. If your Life runs out you'll be banished to the Mortuum for another millennium...",
+	7: "*Gameplay*\n\nUnder the Souls bar are your four SPELLS. Q cycles through them, and the white mark on the Souls bar shows the required strength. The spell's name glows red when you have enough power to cast it.",
 	8: "*Gameplay*\n                            SPELLS\n\nDRAGON: Spews a stream of flame with limited range.\nLIGHTNING: Fires a powerful bolt.\nAPOCALYPSE: Destroys all enemies.\nGATE: Creates a gateway to the next level. It will disappear in a short time.",
 	12: "*Gameplay - General Tips*\n\nThe Wizards are your most dangerous foes. They cast a variety of spells, are hard to kill, and tend to teleport away when they see you approaching. Lightning and Dragon spells are often your best bet for dealing with them.",
 	13: "*Gameplay -- General Tips*\n\nJump over crossbow bolts, or dash straight through them.\nFor the list of keys at any time, press F1.",
@@ -143,7 +146,6 @@ var _word := 0
 var _word_down := false
 var _logo_flash := 0
 var _textures: Array[ImageTexture] = []
-var _fonts := {}
 
 
 func _ready() -> void:
@@ -325,13 +327,21 @@ func start_soon() -> void:
 	start_in = START_DELAY
 
 
+# The button the pointer is over, or nothing.
+func hovered() -> String:
+	if screen != "title": return ""
+	for b in BUTTONS:
+		if mouse.x >= b[1] and mouse.y >= b[2] and mouse.x <= b[3] and mouse.y <= b[4]: return b[0]
+	return ""
+
+
 # Example sprites beside some pages: [object, x, y].
 func page_sprites() -> Array:
 	match page:
 		2: return [["Active object 5", 662, 312]]
-		3: return [["spearman", 254, 383], ["crossbow", 315, 384], ["soul", 574, 392],
-				["pentaflash 2", 495, 440], ["gate", 303, 495]]
-		4: return [["wizard", 252, 358], ["Potion", 494, 358]]
+		3: return [["spearman", 420, 343], ["crossbow", 472, 344], ["soul", 530, 344],
+				["pentaflash 2", 470, 392], ["gate", 520, 441]]
+		4: return [["wizard", 400, 343], ["Potion", 450, 343]]
 	return []
 
 
@@ -404,126 +414,135 @@ func _first_image(fr: Dictionary, name: String) -> String:
 	return ""
 
 
+# Words drawn one after another from x, each in its own colour: [[text, color, font kind], ...].
+# With `centre`, x is the middle of the whole run.
+func _run(parts: Array, x: float, y: float, size: int, centre := true) -> void:
+	var wide := 0.0
+	for p in parts: wide += UI.width(p[0], size, p[2])
+	if centre: x -= wide / 2
+	for p in parts:
+		UI.text(self, p[0], Vector2(x, y), size, p[1], HORIZONTAL_ALIGNMENT_LEFT, p[2])
+		x += UI.width(p[0], size, p[2])
+
+
 func _draw_title() -> void:
+	# the crypt turns behind it all, so its edges are darkened and the words get plates
+	draw_texture_rect(UI.vignette(), Rect2(Vector2.ZERO, get_viewport_rect().size), false, Color(0.02, 0, 0.04, 0.85))
 	_to_stage_transform()
-	# the crypt turns behind it all, so the text gets a dark slab and the buttons stone ones
-	draw_rect(Rect2(62, 288, 676, 250), Color(0, 0, 0, 0.6))
+	UI.band(self, Rect2(40, 48, 720, 130), 0.5)
+	UI.plate(self, Rect2(62, 288, 676, 250), 12, 0.86)
+	var over := hovered()
 	for b in BUTTONS:
-		var r := Rect2(b[1], b[2], b[3] - b[1], b[4] - b[2])
-		draw_rect(r, Color("#8c8694"))
-		draw_rect(r, Color("#3a3442"), false, 3)
+		var name: String = b[0]
+		var more := name == "More..."
+		# START stays lit through its fanfare, CONTROLS and HELP while their pages show
+		UI.button(self, Rect2(b[1], b[2], b[3] - b[1], b[4] - b[2]).grow(-3), "MORE ..." if more else name,
+			over == name, not more and colors.get(name, PLAIN) == HIGHLIGHT, more and page == 1, 14 if more else 18)
+	if page > 1: UI.text(self, "%d / %d" % [page - 1, LAST_PAGE - 1], Vector2(612, 523), 14, UI.ASH, HORIZONTAL_ALIGNMENT_RIGHT, "italic")
 	var fr: Dictionary = main.data.game.frames[0]
 	for inst in fr.instances:
 		var def = fr.objects[int(inst.def)]
 		if def == null or def.type != "text" or not GameData.placed(inst): continue
-		if inst.x < -20 or inst.x > 800 or inst.y < -20 or inst.y > 600: continue
 		var first := String(def.text.paragraphs[0].text)
-		if first.begins_with("High Score"): continue
 		if first == "MORTUUM":      # object 3 is its face, object 2 its shadow
 			var face: bool = int(def.index) == 3
 			# the original rests on black, which would vanish against the dark crypt
-			knp_text(def, inst, 0, (logo if logo else 0x1010b0) if face else logo_shadow)
+			knp_text(def, inst, 0, (logo if logo else 0x1c12b4) if face else logo_shadow)
 		elif first.begins_with("Arrow keys move"):
-			knp_text(def, inst, page - 1, null, PAGES.get(page - 1, ""))
-		elif first.begins_with("by Jason"):
-			knp_text(def, inst, 0, 0xffb090)
-		else:
-			knp_text(def, inst, 0, colors.get(first))
+			knp_text(def, inst, page - 1, 0xcce2ec, PAGES.get(page - 1, ""), "body")
 	for s in page_sprites():
 		image(_first_image(fr, s[0]), s[1], s[2])
 	for s in sprites: image(s.image(), s.x, s.y)
-	var hud: Hud = main.hud
-	hud.label(self, "in three dimensions", Vector2(400, 196), 20, Color("#c8b070"), HORIZONTAL_ALIGNMENT_CENTER)
-	var a := 0.65 + 0.35 * sin(t / 300.0)
-	hud.label(self, "Press SPACE to enter the Mortuum", Vector2(400, 254), 24, Color("#ffd040", a), HORIZONTAL_ALIGNMENT_CENTER, true)
-	hud.label(self, "High score: %s      ·      keys 3 and 5 start at levels 3 and 5" % Hud._commas(main.high_score),
-		Vector2(400, 279), 17, Color("#ffd0ff"), HORIZONTAL_ALIGNMENT_CENTER, true)
+	UI.text(self, "IN THREE DIMENSIONS", Vector2(402, 192), 14, Color("#d2b878"), HORIZONTAL_ALIGNMENT_CENTER, "display")
+	UI.rule(self, Vector2(400, 203), 150, Color(UI.BRONZE, 0.9))
+	UI.text(self, "by Jason Kapalka", Vector2(400, 222), 15, UI.ASH, HORIZONTAL_ALIGNMENT_CENTER, "italic")
+	var a := 0.8 + 0.2 * sin(t / 300.0)
+	_run([["Press ", Color(UI.EMBER, a), "bold"], ["SPACE", Color(UI.BONE, a), "bold"], [" to enter the Mortuum", Color(UI.EMBER, a), "bold"]], 400, 254, 21)
+	_run([["HIGH SCORE  ", UI.ASH, "display"], [Hud._commas(main.high_score), UI.BONE, "bold"],
+		["      ·      ", UI.BRONZE, "body"], ["3", UI.BONE, "bold"], [" or ", UI.ASH, "body"], ["5", UI.BONE, "bold"],
+		[" to begin at that level", UI.ASH, "body"]], 400, 277, 14)
 
 
-# The game-over screen's own texts and digit counters, on a sky of stars as wide as the window.
+# A paragraph of one of the game-over screen's texts, found by how its first one begins.
+func _said(begins: String, paragraph := 0) -> String:
+	for def in main.data.game.frames[1].objects:
+		if def == null or def.type != "text": continue
+		var ps: Array = def.text.paragraphs
+		if String(ps[0].text).begins_with(begins):
+			return String(ps[mini(paragraph, ps.size() - 1)].text).replace("\r", "").replace("\n", " ").strip_edges()
+	return ""
+
+
+# The game-over screen: the original's words and numbers on a sky of stars as wide as the window.
 func _draw_over() -> void:
-	draw_rect(Rect2(Vector2.ZERO, get_viewport_rect().size), Color.BLACK)
+	var size := get_viewport_rect().size
+	draw_rect(Rect2(Vector2.ZERO, size), Color.BLACK)
 	_to_stage_transform()
 	var left := -stage_origin().x / stage_scale()
 	var wide := 800 - 2 * left
 	for s in sprites:
 		image(s.image(), left + s.x / 800 * wide if s.kind.begins_with("star") else s.x, s.y)
-	var fr: Dictionary = main.data.game.frames[1]
-	for inst in fr.instances:
-		var def = fr.objects[int(inst.def)]
-		if def == null or not GameData.placed(inst): continue
-		if def.type == "text":
-			var first := String(def.text.paragraphs[0].text)
-			var at: Dictionary = inst
-			if int(def.type_raw) & 0x800:      # hidden: only the winner's texts, moved into view
-				if not main.won: continue
-				at = inst.duplicate()
-				if first.begins_with("Freed"): at.x = 82; at.y = 428
-				elif first.begins_with("If you"): at.x = 22; at.y = 518
-			var para := 0
-			if first == "GAME OVER" and main.won: para = 1
-			elif first.begins_with("You didn't beat") and main.new_high: para = 1
-			elif first.begins_with("NECROMORON"): para = main.rank_paragraph
-			knp_text(def, at, para)
-		elif def.type == "counter" or def.type == "score":
-			var value := -1
-			match String(def.name).strip_edges():
-				"level": value = main.last_level
-				"body count": value = main.kills
-				"previous score": value = main.score
-				"carnage bonus": value = main.bonus
-				"total score": value = main.total
-				"high score": value = main.total if main.new_high else main.previous_high
-			if value >= 0: _digits(def.score.digits if def.type == "score" else def.counter.frames, value, inst.x, inst.y)
-
-
-# A number in digit images, its right edge at x and its bottom at y.
-func _digits(digits: Array, value: int, x: float, y: float) -> void:
-	var s := str(value)
-	for i in range(s.length() - 1, -1, -1):
-		var g = main.data.game.images.get(digits[int(s[i])])
-		if g == null: continue
-		x -= g.w
-		image(digits[int(s[i])], x + g.hx, y - g.h + g.hy)
-
-
-# "ENTERING GATEWAY...": a navy shadow and the red face on it, where the original puts them,
-# but centred on the whole screen instead of on the old arena.
-func _draw_banner() -> void:
+	draw_set_transform(Vector2.ZERO)
+	draw_texture_rect(UI.vignette(), Rect2(Vector2.ZERO, size), false, Color(0.3, 0.0, 0.04, 0.55))
 	_to_stage_transform()
-	var fr: Dictionary = main.data.game.frames[2]
-	var spots := [Vector2(129, 198), Vector2(135, 190)]
-	var n := 0
-	for inst in fr.instances:
-		var def = fr.objects[int(inst.def)]
-		if n >= spots.size() or def == null or def.type != "text" or not String(def.name).begins_with("ENTERING"): continue
-		var at: Dictionary = inst.duplicate()
-		at.x = spots[n].x; at.y = spots[n].y
-		knp_text(def, at, 0)
-		n += 1
+	var won: bool = main.won
+	var dy := 0.0 if won else 46.0      # the loser's screen has less on it, so it sits lower
+	draw_set_transform(stage_origin() + Vector2(0, dy) * stage_scale(), 0, Vector2.ONE * stage_scale())
+	var lit := UI.EMBER if won else UI.BLOOD_HOT
+	var head := _said("GAME OVER", 1 if won else 0)
+	UI.text(self, head, Vector2(408, 86), 62, Color("#3c060e") if not won else Color("#4a2c08"), HORIZONTAL_ALIGNMENT_CENTER, "display", 0)
+	UI.text(self, head, Vector2(404, 82), 62, lit, HORIZONTAL_ALIGNMENT_CENTER, "display", 0)
+	UI.rule(self, Vector2(400, 106), 230, UI.BRONZE)
+	UI.text(self, "RANK", Vector2(401, 134), 12, UI.ASH, HORIZONTAL_ALIGNMENT_CENTER, "display")
+	UI.text(self, main.rank, Vector2(402, 162), 24, UI.BONE, HORIZONTAL_ALIGNMENT_CENTER, "display")
+	_run([["You made it to level ", UI.ASH, "body"], [str(main.last_level), UI.EMBER, "bold"], [" and killed ", UI.ASH, "body"],
+		[Hud._commas(main.kills), UI.EMBER, "bold"], [" of your puny foes...", UI.ASH, "body"]], 400, 200, 18)
+	# the reckoning
+	var r := Rect2(200, 222, 400, 138)
+	UI.plate(self, r, 12, 0.9, UI.BRONZE, true)
+	UI.text(self, "SCORE", Vector2(226, 258), 15, UI.ASH, HORIZONTAL_ALIGNMENT_LEFT, "display")
+	UI.text(self, Hud._commas(main.score), Vector2(574, 258), 20, UI.BONE, HORIZONTAL_ALIGNMENT_RIGHT, "bold")
+	UI.text(self, "CARNAGE BONUS", Vector2(226, 288), 15, UI.ASH, HORIZONTAL_ALIGNMENT_LEFT, "display")
+	UI.text(self, "+ " + Hud._commas(main.bonus), Vector2(574, 288), 20, UI.BONE, HORIZONTAL_ALIGNMENT_RIGHT, "bold")
+	draw_line(Vector2(222, 302), Vector2(578, 302), Color(UI.BRONZE, 0.6), 1.0)
+	UI.text(self, "TOTAL SCORE", Vector2(226, 340), 19, lit, HORIZONTAL_ALIGNMENT_LEFT, "display")
+	UI.text(self, Hud._commas(main.total), Vector2(574, 342), 32, UI.EMBER, HORIZONTAL_ALIGNMENT_RIGHT, "bold")
+	var best: int = main.total if main.new_high else main.previous_high
+	var words := UI.EMBER if main.new_high else UI.ASH
+	_run([[_said("You didn't beat", 1 if main.new_high else 0) + " ", words, "body"], [Hud._commas(best), UI.BONE, "bold"],
+		[" " + _said("points!"), words, "body"]], 400, 394, 18)
+	if won:      # only the winner is told the rest
+		UI.paragraph(self, _said("Freed"), Vector2(100, 428), 600, 15, UI.BONE, HORIZONTAL_ALIGNMENT_CENTER)
+		UI.paragraph(self, _said("If you"), Vector2(80, 520), 640, 12, UI.ASH, HORIZONTAL_ALIGNMENT_CENTER, "italic")
+	_to_stage_transform()
+	var a := 0.8 + 0.2 * sin(t / 300.0)
+	_run([["Press ", Color(UI.EMBER, a), "bold"], ["SPACE", Color(UI.BONE, a), "bold"], [" to continue", Color(UI.EMBER, a), "bold"]], 400, 582, 20)
 
 
-func _font(face: String, bold: bool, italic: bool) -> Font:
-	var key := "%s|%s|%s" % [face, bold, italic]
-	if not _fonts.has(key):
-		var f := SystemFont.new()
-		f.font_names = PackedStringArray([face, "Liberation Serif" if face == "Times New Roman" else "Arial", "serif"])
-		f.font_weight = 700 if bold else 400
-		f.font_italic = italic
-		_fonts[key] = f
-	return _fonts[key]
+# "ENTERING GATEWAY...": the red face on its navy shadow, as the original has them, across the
+# upper part of the screen.
+func _draw_banner() -> void:
+	var size := get_viewport_rect().size
+	var c := Vector2(size.x / 2, size.y * 0.3)
+	var words := "ENTERING GATEWAY..."
+	for def in main.data.game.frames[2].objects:
+		if def != null and def.type == "text" and String(def.name).begins_with("ENTERING"):
+			words = String(def.text.paragraphs[0].text).replace("\r", "").replace("\n", " ")
+	UI.band(self, Rect2(c.x - 560, c.y - 62, 1120, 104), 0.7)
+	UI.text(self, words, c + Vector2(5, 5), 58, Color("#2a1c8c"), HORIZONTAL_ALIGNMENT_CENTER, "display", 0)
+	UI.text(self, words, c, 58, UI.BLOOD_HOT, HORIZONTAL_ALIGNMENT_CENTER, "display", 0)
+	UI.rule(self, c + Vector2(0, 24), 300, UI.BRONZE)
 
 
-# Text in the original's own fonts and colours. `color` (a COLORREF) and `instead` replace the
-# object's colour and words.
-func knp_text(def: Dictionary, inst: Dictionary, paragraph := 0, color = null, instead := "") -> void:
+# Text placed and sized as the original's object is, in ui.gd's faces. `color` (a COLORREF) and
+# `instead` replace the object's colour and words, `kind` its face.
+func knp_text(def: Dictionary, inst: Dictionary, paragraph := 0, color = null, instead := "", kind := "") -> void:
 	var ps: Array = def.text.paragraphs
 	var p: Dictionary = ps[mini(paragraph, ps.size() - 1)]
 	var fh := int(ps[0].font) if int(p.font) == 0xffff else int(p.font)
 	var fd: Dictionary = main.data.game.fonts.get(str(fh), { face = "Arial", height = -14, weight = 400 })
 	var size := absi(int(fd.height)) if int(fd.height) else 14
-	var face := "Courier New" if "Courier" in String(fd.face) else "Times New Roman" if "Times" in String(fd.face) else "Arial"
-	var font := _font(face, int(fd.weight) >= 700, bool(fd.get("italic", 0)))
+	var font := UI.font(kind if kind != "" else "logo" if size > 60 else "bold" if int(fd.weight) >= 700 else "body")
 	# later paragraphs store a navy that is never shown: the text keeps its first paragraph's colour
 	var c := int(p.color) if paragraph == 0 or int(p.color) != 0x800000 else int(ps[0].color)
 	var col := GameData.colorref(c if color == null else color)
