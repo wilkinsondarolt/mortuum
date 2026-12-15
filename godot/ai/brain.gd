@@ -46,6 +46,26 @@ var last_x := 0.0
 var last_y := 0.0
 var mode := ""
 var goal = null
+var detour := false
+var steer_to = null                 # where it is heading: the goal, or a waypoint around the walls
+var prog_x := 0.0                   # progress check: where it was, and for how many ticks it drove
+var prog_y := 0.0
+var prog_ticks := 0
+var prog_gas := 0
+var roam = null                     # with nothing to do, walk to here
+var roam_until := 0
+
+# --- getting around walls: a grid of 8 px cells, free where the body fits ---
+const CELL := 8
+const GW := 87                      # 695 / 8, rounded up
+const GH := 75
+const NAV_R := 24                   # the body reaches 17..22 px from its centre
+static var _navs := {}              # frame index -> PackedByteArray, 1 = free
+static var _doors := {}             # frame index -> the doors' boxes, grown by NAV_R (doors block too)
+var _field := PackedInt32Array()    # steps to the goal cell, -1 = unreachable
+var _field_goal := Vector2i(-99, -99)
+var _field_t := -99999
+var _field_frame := -1
 
 
 static func genes() -> Array:
@@ -77,6 +97,118 @@ static func wall_ahead(g: Mortuum, b: Ent, d: float, reach: float) -> bool:
 		var y := Mortuum.js_round(b.y - sin(a) * r)
 		if x < 8 or y < 8 or x >= 687 or y >= 592 or g.is_obstacle(x, y): return true
 	return false
+
+
+static func nav(g: Mortuum) -> PackedByteArray:
+	if _navs.has(g.frame_index): return _navs[g.frame_index]
+	var doors: Array[Rect2] = []
+	for d in g.all("door"):
+		if d.box(): doors.append(Rect2(d.bx, d.by, d.bi.w, d.bi.h).grow(NAV_R))
+	_doors[g.frame_index] = doors
+	var free := PackedByteArray()
+	free.resize(GW * GH)
+	for cy in GH:
+		for cx in GW:
+			var x := cx * CELL + CELL / 2
+			var y := cy * CELL + CELL / 2
+			var ok := x >= NAV_R and y >= NAV_R and x < Mortuum.FIELD.end.x - NAV_R and y < 600 - NAV_R \
+				and not GameData.any_in(g.sums, x - NAV_R, y - NAV_R, x + NAV_R + 1, y + NAV_R + 1)
+			for r in doors:
+				if r.has_point(Vector2(x, y)): ok = false
+			free[cy * GW + cx] = 1 if ok else 0
+	_navs[g.frame_index] = free
+	return free
+
+
+# Is the straight way from a to b clear for something r pixels wide?
+static func clear_line(g: Mortuum, a, b, r := 21) -> bool:
+	nav(g)
+	var doors: Array = _doors[g.frame_index]
+	var v := Vector2(b.x - a.x, b.y - a.y)
+	var n := maxi(1, int(v.length() / 6))
+	for i in range(1, n + 1):
+		var x := int(a.x + v.x * i / n)
+		var y := int(a.y + v.y * i / n)
+		if x < r or y < r or x >= Mortuum.FIELD.end.x - r or y >= 600 - r: return false
+		if GameData.any_in(g.sums, x - r, y - r, x + r + 1, y + r + 1): return false
+		for d in doors:
+			if d.grow(r - NAV_R).has_point(Vector2(x, y)): return false
+	return true
+
+
+static func cell_of(free: PackedByteArray, p) -> Vector2i:
+	var c := Vector2i(clampi(int(p.x) / CELL, 0, GW - 1), clampi(int(p.y) / CELL, 0, GH - 1))
+	if free[c.y * GW + c.x]: return c
+	for r in range(1, 6):   # the nearest free cell
+		for dy in range(-r, r + 1):
+			for dx in range(-r, r + 1):
+				if maxi(absi(dx), absi(dy)) != r: continue
+				var x := c.x + dx
+				var y := c.y + dy
+				if x >= 0 and y >= 0 and x < GW and y < GH and free[y * GW + x]: return Vector2i(x, y)
+	return c
+
+
+static func center(c: Vector2i) -> Vector2:
+	return Vector2(c.x * CELL + CELL / 2, c.y * CELL + CELL / 2)
+
+
+const NEIGHBOURS := [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1),
+	Vector2i(1, 1), Vector2i(1, -1), Vector2i(-1, 1), Vector2i(-1, -1)]
+
+# Steps from every cell to the goal cell (breadth first; no cutting corners).
+func _flood(free: PackedByteArray, goal_c: Vector2i) -> void:
+	_field.resize(GW * GH)
+	_field.fill(-1)
+	var queue := PackedInt32Array([goal_c.y * GW + goal_c.x])
+	_field[queue[0]] = 0
+	var head := 0
+	while head < queue.size():
+		var i := queue[head]; head += 1
+		var x := i % GW
+		var y := i / GW
+		for k in 8:
+			var o: Vector2i = NEIGHBOURS[k]
+			var nx := x + o.x
+			var ny := y + o.y
+			if nx < 0 or ny < 0 or nx >= GW or ny >= GH: continue
+			var j := ny * GW + nx
+			if _field[j] >= 0 or not free[j]: continue
+			if k >= 4 and (not free[y * GW + nx] or not free[ny * GW + x]): continue
+			_field[j] = _field[i] + 1
+			queue.append(j)
+
+
+# Where to head for to reach `aim`: straight at it if the way is clear, else the farthest point
+# along the shortest path around the walls that can be seen from here.
+func waypoint(g: Mortuum, b: Ent, aim):
+	detour = false
+	if clear_line(g, b, aim): return aim
+	var free := nav(g)
+	var gc := cell_of(free, aim)
+	if _field_frame != g.frame_index or maxi(absi(gc.x - _field_goal.x), absi(gc.y - _field_goal.y)) > 2 or g.t - _field_t > 1000:
+		_flood(free, gc)
+		_field_goal = gc; _field_t = g.t; _field_frame = g.frame_index
+	var c := cell_of(free, b)
+	if _field[c.y * GW + c.x] < 0: return aim   # cut off: go straight and hope
+	var best = null
+	for step in 14:
+		var here := _field[c.y * GW + c.x]
+		if here <= 0: break
+		var next := c
+		for o in NEIGHBOURS:
+			var n: Vector2i = c + o
+			if n.x < 0 or n.y < 0 or n.x >= GW or n.y >= GH: continue
+			var v := _field[n.y * GW + n.x]
+			if v >= 0 and v < _field[next.y * GW + next.x]: next = n
+		if next == c: break
+		c = next
+		var p := center(c)
+		if best == null or clear_line(g, b, p): best = p
+		else: break
+	if best == null: return aim
+	detour = true
+	return best
 
 
 func drive(g: Mortuum, keys: Dictionary) -> void:
@@ -118,6 +250,17 @@ func drive(g: Mortuum, keys: Dictionary) -> void:
 	elif target: aim = target
 	elif loot:
 		aim = loot; mode = "loot"
+	# nothing to do: walk about the room instead of standing still, ready for the next arrivals
+	if aim == null:
+		if roam == null or g.t > roam_until or dist(b, roam) < 30:
+			var free := nav(g)
+			for tries in 20:
+				var c := Vector2i(g.rng.randi_range(4, GW - 5), g.rng.randi_range(4, GH - 5))
+				if free[c.y * GW + c.x]:
+					roam = center(c); break
+			roam_until = g.t + 5000
+		aim = roam; mode = "roam"
+	else: roam = null
 
 	# drifting souls and potions: aim where they will be when we get there
 	if mode == "loot" and aim.speed > 0:
@@ -129,13 +272,15 @@ func drive(g: Mortuum, keys: Dictionary) -> void:
 	# --- steer ---
 	if aim != null:
 		var d := dist(b, aim)
-		var off := rel(dir_toward(b, aim), heading)
+		var steer = waypoint(g, b, aim)
+		var around := detour                          # a wall is in the way: follow the path
+		steer_to = steer
+		var off := rel(dir_toward(b, steer), heading)
 		if absf(off) > p.aimTol: want.turn = 1 if off > 0 else -1
-		var near: float = (p.engage + 60 if hurt else p.engage) if mode == "fight" else 0.0
+		var near: float = (p.engage + 60 if hurt else p.engage) if mode == "fight" and not around else 0.0
 		if absf(off) < p.driveCone and d > near: want.gas = 1
 		elif absf(off) >= p.driveCone and b.speed > 12: want.gas = -1   # slow down to turn
-		if mode == "fight" and (d < p.backoff or (hurt and d < near)): want.gas = -1
-	elif b.speed > 0: want.gas = -1
+		if mode == "fight" and not around and (d < p.backoff or (hurt and d < near)): want.gas = -1
 
 	# dodge missiles coming at us: turn across their path
 	for s in g.all("crossbow bolt") + g.all("enemy spell") + g.all("enemy spell 2") + g.all("angel"):
@@ -169,6 +314,14 @@ func drive(g: Mortuum, keys: Dictionary) -> void:
 			stuck = 0; escape = 25; escape_turn = 1 if g.rng.randf() < 0.5 else -1
 	else: stuck = 0
 	last_x = b.x; last_y = b.y
+	# ...or grinding along it: driving for most of a second and getting nowhere
+	prog_ticks += 1
+	if want.gas > 0 and not spinning: prog_gas += 1
+	if prog_ticks >= 50:
+		if prog_gas >= 35 and absf(b.x - prog_x) + absf(b.y - prog_y) < 12 and escape == 0:
+			escape = 25; escape_turn = 1 if g.rng.randf() < 0.5 else -1
+			_field_t = -99999
+		prog_ticks = 0; prog_gas = 0; prog_x = b.x; prog_y = b.y
 
 	# --- the blade: wind it back on the far side, then sweep it through the target at speed ---
 	if spinning:
