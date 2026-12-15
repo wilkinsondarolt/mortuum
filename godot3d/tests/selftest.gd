@@ -60,6 +60,8 @@ func run(m: Main) -> void:
 	await _bot_walks_around_walls()
 	await _skull_moves()
 	await _enemies_move()
+	await _level_rules()
+	await _last_level()
 	print("all passed" if failed == 0 else "%d failed" % failed)
 	get_tree().quit(1 if failed else 0)
 
@@ -216,13 +218,13 @@ func _voices() -> void:
 func _hourglass() -> void:
 	var w := await quiet_level(3)
 	var seen := {}
-	for at in [9.0, 10.5, 12.5, 59.0, 70.5, 309.0, 310.5, 318.0]:
+	for at in [9.0, 10.5, 12.5, 59.0, 70.5, 189.0, 190.5, 198.0]:
 		w.time = at - 0.6
-		w.hourglass = w.hourglass if at > 312 else 1 if at in [9.0, 10.5, 59.0, 70.5, 309.0, 310.5] else 2
+		w.hourglass = w.hourglass if at > 192 else 1 if at in [9.0, 10.5, 59.0, 70.5, 189.0, 190.5] else 2
 		w.life = 1
 		await ticks(40)
 		seen[at] = w.hourglass
-	check(seen.values() == [1, 2, 1, 1, 4, 1, 12, 12], "the hourglass shows every 10 s and stays once it has run out %s" % str(seen))
+	check(seen.values() == [1, 2, 1, 1, 5, 1, 12, 12], "the hourglass shows every 10 s and stays once it has run out %s" % str(seen))
 
 
 func _run_while_dying() -> void:
@@ -537,3 +539,81 @@ func _enemies_move() -> void:
 	check(upright and planted > 20 and feet_slid / maxi(1, planted) < 0.02, "enemies walk on planted feet (%.3f m a tick)" % (feet_slid / maxi(1, planted)))
 	check(bad.is_empty(), "they shout, charge, aim, shoot, cast and reel %s" % str(bad))
 	check(flat and gone, "the dead topple, lie there and sink away")
+
+
+# What changes from level to level: weapons found, tougher foes, and what the wizards' bolts do.
+func _level_rules() -> void:
+	var theirs := ProjectSettings.globalize_path("res://").path_join("../godot/game/levels.gd")
+	if FileAccess.file_exists(theirs):
+		check(FileAccess.get_file_as_string(theirs) == FileAccess.get_file_as_string("res://game/levels.gd"), "the 2D and the 3D game have the same levels.gd")
+	var got := []
+	for level in [1, 3, 5]:
+		var w := await quiet_level(level)
+		var best := 1
+		for n in [2, 3]:
+			w.choose_weapon(n)
+			best = maxi(best, w.weapon)
+		got.append([best, w.found != ""])
+	check(got == [[1, false], [2, true], [3, true]], "the mace is found on level 3, the axe on level 5 %s" % str(got))
+	var after := []
+	for shot in [[1, "spell"], [1, "spell2"], [5, "spell2"], [6, "spell"], [10, "spell"], [10, "spell2"]]:
+		var w := await quiet_level(shot[0])
+		w.victory = true
+		w.soul = 100; w.muscle = 4; w.shield = 1; w.shield_timer = INF; w.life = 1
+		w.shoot(shot[1], w.player.global_position + Vector3(0, 0.95, 0), Vector3(0.01, 0, 0), 1, w)
+		await ticks(2)
+		after.append([w.life, w.muscle, w.soul, w.player.stunned > 2])
+	var drained: int = after[3][2]
+	after[3][2] = 0
+	check(after == [[2, 4, 100, false], [3, 4, 100, false], [1, 3, 100, false], [1, 4, 0, false], [3, 4, 100, false], [4, 4, 100, true]]
+		and drained >= 50 and drained <= 90, "wizards' bolts hurt, then weaken (5-9), drain souls (6-9) and fling you about (10) %s" % str(after))
+	var w := await quiet_level(2)
+	var wall := Vector3.ZERO
+	for x in range(2, int(Arena.SIZE.x) - 2):
+		for z in range(2, int(Arena.SIZE.y) - 2):
+			if wall == Vector3.ZERO and w.arena.is_wall(Vector3(x, 1, z)): wall = Vector3(x, 1, z)
+	w.shoot("spell", wall, Vector3(0, 0, 0.001), 1, w)
+	w.shoot("bolt", wall, Vector3(0, 0, 0.001), 1, w)
+	await ticks(3)
+	check(wall != Vector3.ZERO and w.count("spell") == 1 and w.count("bolt") == 0, "a wall stops a crossbow bolt but not a wizard's")
+	var open := w.arena.random_open(w.rng, 1.0, w.player.global_position, 8) + Vector3(0, 1, 0)
+	for k in ["spell", "spell2"]: w.shoot(k, open, Vector3(0, 0, 0.001), 1, w)
+	await ticks(2)
+	check(w.count("spell2") == 0, "the wizards' two kinds of bolt cancel out")
+
+
+# Level 10 ends only when the three wizards are dead: no Gate, and Apocalypse leaves them standing.
+func _last_level() -> void:
+	main.seed = 3
+	main.new_game(10)
+	var w := main.world
+	w.intro = 0.001
+	await ticks(3)
+	w.player.invulnerable = INF
+	var c := w.player.controls
+	w.spawn_enemy("crossbowman", w.arena.random_open(w.rng, 0.8, w.player.global_position, 6))
+	w.soul = 120
+	w.spell = 4
+	c.cast = true
+	await ticks(2)
+	c.cast = false
+	await ticks(2)
+	var no_gate := w.gateways.is_empty() and w.soul == 120
+	w.spell = 3
+	c.cast = true
+	await ticks(2)
+	c.cast = false
+	await ticks(2)
+	var stand := w.enemies.size() == 3 and w._count_kind("magician") == 3 and w.score == 0
+	var helped := {}
+	for i in 60 * 120:
+		w.life = 1
+		if w._count_kind("crossbowman"): helped.bow = true
+		if not w.angels.is_empty(): helped.angel = true
+		if helped.size() == 2: break
+		await ticks(1)
+	check(no_gate and stand and helped.size() == 2, "level 10: no Gate, Apocalypse spares the wizards, and they summon help %s" % str([no_gate, stand, helped]))
+	for en in w.enemies.duplicate(): w.kill(en)
+	w.time = maxf(w.time, 6)
+	await ticks(3)
+	check(w.victory and w.gateways.size() == 1, "killing them opens the gateway home")

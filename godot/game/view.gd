@@ -300,14 +300,16 @@ func _draw_level() -> void:
 	if game.t < 10000:
 		for inst in fr.instances:
 			var def = fr.objects[int(inst.def)]
-			if def != null and def.type == "text" and String(def.name).begins_with("Level"):
-				_knp_text(def, inst, 0); break
+			if def == null or def.type != "text": continue
+			# its name and, on levels 3 and 5, the weapon you find there
+			if String(def.name).begins_with("Level") or String(def.name).begins_with("You've"): _knp_text(def, inst, 0)
 	for m in game.messages:
 		var text: String = m.text
 		var big := 40 if text.length() > 12 else 30
 		var x := 746 if text in ["MIGHT", "SHIELD", "HAMMER"] else 347
 		_label(text, x, 230 if text.length() > 7 else 256, big if text.length() > 7 else 22, Color("#ffe000"), HORIZONTAL_ALIGNMENT_CENTER, true)
-	if game.leaving: _draw_gateway_banner()
+	if game.leaving and game.level < 10: _draw_banner(["ENTERING", "FINAL"])    # level 9: FINAL CHALLENGE!
+	elif game.victory: _draw_banner(["VICTORY"])
 	if game.intro < 0 and game.t > 1000: _label("Enter: skip", 347, 580, 12, Color("#777"), HORIZONTAL_ALIGNMENT_CENTER)
 	if game.paused:
 		draw_rect(Rect2(0, 0, 800, 600), Color(0, 0, 0, 0.55))
@@ -315,15 +317,15 @@ func _draw_level() -> void:
 		_label("P / Esc to resume", 400, 320, 16, Color("#ccc"), HORIZONTAL_ALIGNMENT_CENTER)
 
 
-# "ENTERING GATEWAY...": the level's two text objects, a navy shadow and the red face on it,
-# moved where the original's event 568 puts them.
-func _draw_gateway_banner() -> void:
+# "ENTERING GATEWAY...", "FINAL CHALLENGE!" or "VICTORY!": the level's two text objects, a shadow
+# and the face on it, moved where the original's event 568 puts them.
+func _draw_banner(words: Array) -> void:
 	var fr := data.frame(game.frame_index)
 	var spots := [Vector2(77, 198), Vector2(83, 190)]
 	var n := 0
 	for inst in fr.instances:
 		var def = fr.objects[int(inst.def)]
-		if def == null or def.type != "text" or not String(def.name).begins_with("ENTERING"): continue
+		if def == null or def.type != "text" or not words.any(func(w): return String(def.name).begins_with(w)): continue
 		if n >= spots.size(): break
 		var at: Dictionary = inst.duplicate()
 		at.x = spots[n].x; at.y = spots[n].y
@@ -450,7 +452,7 @@ func _draw_help() -> void:
 	var lines := [
 		["Arrows", "walk; left and right turn you, down backs off"],
 		["Q / E", "swing your weapon left / right; hold to swing harder"],
-		["1 2 3", "sword (thrusts), mace (heavy swings), axe (slow, brutal)"],
+		["1 2 3", "sword, mace (found on level 3), axe (found on level 5)"],
 		["Space", "choose a spell"],
 		["W", "cast it, if your pentagram holds enough souls"],
 		["P / Esc", "pause      M  sound      F1  this help"],

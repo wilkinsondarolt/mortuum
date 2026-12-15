@@ -187,12 +187,15 @@ func _vitals(w: World, at: Vector2) -> void:
 	if _hurt > 0: draw_rect(bar.grow(2), Color(1, 0.3, 0.3, _hurt * 0.35))
 	# might
 	text("MIGHT", Vector2(x - 1, at.y + 80), 12, UI.ASH, HORIZONTAL_ALIGNMENT_LEFT, "display")
-	for i in 5:
-		var p := Vector2(x + 76 + i * 22, at.y + 75)
+	var most: int = maxi(w.rules.muscle_max, w.muscle)          # 5 on level 1, up to 10 deeper down
+	var gap := minf(22, 118.0 / most)
+	var big := minf(7, gap * 0.48)
+	for i in most:
+		var p := Vector2(x + 76 + i * gap, at.y + 75)
 		var lit := i < w.muscle
 		if lit and _might_flash > 0: draw_texture_rect(UI.glow(), Rect2(p - Vector2(16, 16), Vector2(32, 32)), false, Color(UI.EMBER, _might_flash * 0.8))
-		UI.diamond(self, p, 7, Color(UI.BLOOD_HOT.lerp(UI.EMBER, _might_flash)) if lit else Color(0, 0, 0, 0.6))
-		UI.diamond(self, p, 7, UI.BRONZE if lit else UI.BRONZE_DIM, false)
+		UI.diamond(self, p, big, Color(UI.BLOOD_HOT.lerp(UI.EMBER, _might_flash)) if lit else Color(0, 0, 0, 0.6))
+		UI.diamond(self, p, big, UI.BRONZE if lit else UI.BRONZE_DIM, false)
 	if not w.powerup.is_empty() and w.powerup.kind == "might":
 		text("potion", Vector2(at.x + 294, at.y + 80), 13, POWER_COLORS.might, HORIZONTAL_ALIGNMENT_RIGHT, "italic")
 
@@ -260,6 +263,9 @@ func _arms(w: World, at: Vector2) -> void:
 		var chosen := i == held
 		var pts := UI.cut_rect(s, 6)
 		draw_colored_polygon(pts, Color(0, 0, 0, 0.55))
+		if i > w.rules.weapons:          # not found yet: an empty slot
+			UI._outline(self, pts, Color(UI.BRONZE_DIM, 0.5), 1.0)
+			continue
 		if chosen: draw_texture_rect(UI.glow(), s.grow(-2), false, Color(UI.EMBER, 0.22))
 		var name: String = "hammer" if chosen and hammer else WEAPON_ICONS[i]
 		var col := (UI.EMBER if hammer else UI.BONE) if chosen else Color(UI.ASH, 0.3 if hammer else 0.6)
@@ -314,6 +320,11 @@ func _messages(w: World, c: Vector2) -> void:
 		UI.band(self, Rect2(c.x - 420, y - 46, 840, 66), 0.6 * a)
 		UI.rule(self, Vector2(c.x, y + 16), 170, Color(UI.BRONZE, a))
 		UI.text(self, m.text, Vector2(c.x, y), size, Color(UI.EMBER, a), HORIZONTAL_ALIGNMENT_CENTER, "display", 6)
+	# the weapon found on this level, in its own colour as in the original
+	if w.found != "" and w.time < 10:
+		var f := clampf(w.time / 0.5, 0, 1) * clampf((10 - w.time) / 0.5, 0, 1)
+		UI.band(self, Rect2(c.x - 420, c.y + 138, 840, 36), 0.6 * f)
+		UI.text(self, w.found, Vector2(c.x, c.y + 162), 18, Color("#50e060" if w.rules.weapons == 2 else "#ff5040", f), HORIZONTAL_ALIGNMENT_CENTER, "bold", 4)
 	if w.intro > 0:
 		UI.band(self, Rect2(c.x - 220, c.y + 96, 440, 36), 0.5)
 		text("The summoning...", Vector2(c.x, c.y + 121), 22, Color("#f08cff"), HORIZONTAL_ALIGNMENT_CENTER, "italic")
@@ -376,7 +387,7 @@ const HELP := [
 	[["Left click", "Right click"], "sweep your weapon left / right; hold to swing harder"],
 	[[], "turning the body as you swing adds to the blow"],
 	[["F"], "swap the weapon to your other hand"],
-	[["1", "2", "3", "Wheel"], "sword (thrusts), mace (heavy swings), axe (slow, brutal)"],
+	[["1", "2", "3", "Wheel"], "sword, mace (found on level 3), axe (found on level 5)"],
 	[["Space", "Shift"], "jump (over bolts) / dash (through them)"],
 	[["Q", "E"], "choose a spell / cast it (hold for Dragon fire)"],
 	[["Esc", "M", "F1"], "pause · sound · this help"],

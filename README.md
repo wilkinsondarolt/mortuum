@@ -85,7 +85,9 @@ Download it from https://www.old-games.com/download/10419/mortuum ("Easy Setup",
 - `docs/FORMAT.md`: the file format.
 - `godot/game/`: the remake. `mortuum.gd` is the rules and draws nothing, so the AI trainer can
   run it without a window; `view.gd` draws it, plays the sounds and reads the keyboard;
-  `data.gd` loads `web/data/` and packs the collision masks.
+  `data.gd` loads `web/data/` and packs the collision masks; `levels.gd` lists what
+  changes from level to level (arrivals, toughness, weapons found, the wizards' spells), taken
+  from each level's events. The 3D version has the same file.
 - `godot3d/game/`: the 3D version. `arena.gd` turns a level's obstacles into walls,
   `models.gd` builds every model from primitives, `world.gd` holds the rules, `stage.gd` the
   title and game-over screens, `hud.gd` the status panels and pause menu, `ui.gd` the look they

@@ -39,23 +39,11 @@ const SPELLS := [
 	{ name = "Apocalypse", cost = 40 },
 	{ name = "Gate", cost = 90 },
 ]
-# How a wound turns into a knock-back, per enemy, from the original events.
-const ENEMIES := {
-	spearman = { tough = 60, lethal = 150, stun_per = 10, stun_tick = 80, push = 5, score = 100, carnage = 50 },
-	crossbowman = { tough = 49, lethal = 120, stun_per = 9, stun_tick = 100, push = 5, score = 150, carnage = 75 },
-	magician = { tough = 90, lethal = 120, stun_per = 30, stun_tick = 250, push = 6, score = 500, carnage = 200 },
-}
 const RANKS := [[1000000, "ALMIGHTY LORD OF DEATH"], [750000, "AVATAR OF DOOM"], [500000, "DARK LORD"],
 	[225000, "SPECTRE OF DREAD"], [100000, "RENOWNED SLAUGHTERER"], [50000, "WALKING NIGHTMARE"],
 	[10000, "HORROR FROM THE GRAVE"], [3000, "SMALL-TIME SLAYER"], [499, "UNDEAD WEENIE"], [-1, "NECROMORON"]]
 
-# Spawning grows harder level by level: [troops divisor, wizard random, wizard divisor, nascent range]
-const LEVEL_TUNING := [
-	null, null,
-	[35000, 12, 20000, 21], [35000, 12, 20000, 21], [30000, 12, 20000, 25], [30000, 12, 15000, 25],
-	[30000, 12, 15000, 25], [30000, 15, 12000, 20], [30000, 15, 10000, 23], [30000, 15, 12000, 23],
-	[30000, 15, 10000, 23], [30000, 15, 10000, 23],
-]
+const FOES := ["spearman", "crossbowman", "magician"]
 const HIGH_SCORE_FILE := "user://highscore"
 
 var data: GameData
@@ -97,7 +85,7 @@ var obstacle: PackedInt64Array
 var blocked: PackedInt64Array       # obstacle, plus the HUD side of the screen
 var reach2 := 0.0                   # no two things further apart than this can touch
 var sums: PackedInt32Array          # the obstacle's summed-area table, to skip open floor fast
-var tuning: Array
+var rules: Dictionary               # this level's rules, from levels.gd
 
 var score := 0
 var kills := 0
@@ -236,7 +224,8 @@ func start_level(lvl: int) -> void:
 	ents = []
 	by_kind = {}
 	paused = false
-	tuning = LEVEL_TUNING[frame_index]
+	rules = Levels.rules_for(level)
+	muscle = mini(muscle, rules.muscle_start)
 
 	life = 5
 	shield = 4
@@ -335,7 +324,7 @@ func count(kind: String) -> int:
 func enemies() -> Array[Ent]:
 	var out: Array[Ent] = []
 	for e in ents:
-		if not e.dead and ENEMIES.has(e.kind): out.append(e)
+		if not e.dead and e.kind in FOES: out.append(e)
 	return out
 
 
@@ -671,10 +660,11 @@ func _update_over() -> void:
 
 
 func _update_level() -> void:
-	# the hourglass shows every 10 s how far the level has run, briefly until it runs out at
-	# about 300 s, then stays (the original's events 661 and 662)
-	if every(10000): hourglass = mini(12, 2 + t / 30000)
-	if hourglass > 1 and every(3000) and t < 301000: hourglass = 1
+	# the hourglass shows every 10 s how far the level has run, briefly until it runs out (at 300 s
+	# on level 1, 170-180 s later on), then stays (the original's events 661 and 662)
+	if every(10000): hourglass = mini(12, 2 + t / int(rules.glass_step))
+	if hourglass > 1 and every(3000) and t < rules.glass_until: hourglass = 1
+	if t == 181000: sound("gethim")       # the angels are near (the event calls it "ominous")
 	_update_intro()
 	if body:
 		_update_player()
@@ -788,7 +778,7 @@ func weapon_stats() -> Dictionary:
 func _update_sword() -> void:
 	var w := weapon_stats()
 	if powerup.is_empty() or powerup.kind != "hammer":
-		for n in [1, 2, 3]:
+		for n in range(1, rules.weapons + 1):     # the mace is found on level 3, the axe on 5
 			if hit("Digit%d" % n) and weapon != n:
 				weapon = n; sound("sharpen")
 	# Q swings counter-clockwise, E clockwise; holding the key builds momentum.
@@ -866,14 +856,14 @@ func _strike(en: Ent, q: bool, e: bool, w: Dictionary) -> void:
 
 
 func _wound(en: Ent, damage: int, d: int, crush: int) -> void:
-	var k: Dictionary = ENEMIES[en.kind]
+	var k: Dictionary = rules[en.kind]
 	if damage <= k.tough:
 		# glances off: both recoil
 		en.stun = max(en.stun, 3 * k.stun_tick)
 		bounce(en)
 		knock_back(body.dir + 16)
 		return
-	en.wounds += damage - k.tough
+	en.wounds += damage - k.soak
 	en.stun = damage / k.stun_per * k.stun_tick
 	en.dir = wrap32(d)
 	en.speed = min(100, damage / k.push / crush)
@@ -890,7 +880,7 @@ func _wound(en: Ent, damage: int, d: int, crush: int) -> void:
 func kill(en: Ent, how := "blade") -> void:
 	if en.dead: return
 	en.dead = true
-	var k: Dictionary = ENEMIES[en.kind]
+	var k: Dictionary = rules[en.kind]
 	score += k.score
 	kills += 1
 	# a wizard's last word is sample 21 ("diehell"; the event calls it "no", a name the sound
@@ -941,9 +931,14 @@ func _update_spells() -> void:
 		sound("cannon2")
 		for en in enemies():
 			explode(en.x, en.y); blast(en.x, en.y)
-			score += ENEMIES[en.kind].carnage - ENEMIES[en.kind].score
+			if level == 10:            # the last three wizards shrug it off, and their servants score nothing
+				if en.kind == "magician": continue
+				en.dead = true
+				for i in 2: fx("shrapnel", en.x, en.y)
+				continue
+			score += rules[en.kind].carnage - rules[en.kind].score
 			kill(en, "apocalypse")
-	elif spell == 4:
+	elif spell == 4 and rules.gate:
 		soul -= 90
 		sound("cannon2")
 		var g := add("gateway", skull.x, skull.y)
@@ -988,7 +983,7 @@ func _update_health() -> void:
 	if shield < 4 and t >= shield_timer:
 		shield += 1; shield_timer = t + 10000
 	# a full pentagram makes you stronger
-	if soul >= 120 and every(12000) and muscle < 5:
+	if soul >= 120 and every(12000) and muscle < rules.muscle_max:
 		muscle += 1; soul = 0
 		if powerup.get("kind") == "might": powerup.saved += 1
 		sound("whoosh04")
@@ -1038,20 +1033,20 @@ func _update_powerup() -> void:
 			score += 1000; powerup.until += 5000; continue
 		var f := p.frame
 		if f < 5:
-			powerup = { kind = "might", until = t + 20000, saved = muscle, grow = t + 10000 }
-			message("MIGHT", 20000)
+			powerup = { kind = "might", until = t + rules.might_ms, saved = muscle, grow = t + 10000 }
+			message("MIGHT", rules.might_ms)
 		elif f < 9:
-			powerup = { kind = "shield", until = t + 25000, saved = shield }
+			powerup = { kind = "shield", until = t + rules.shield_ms, saved = shield }
 			shield = 5
-			message("SHIELD", 25000)
+			message("SHIELD", rules.shield_ms)
 		else:
-			powerup = { kind = "hammer", until = t + 30000, saved = weapon }
+			powerup = { kind = "hammer", until = t + rules.hammer_ms, saved = weapon }
 			weapon = 4
 			explode(sword.x, sword.y)
-			message("HAMMER", 30000)
+			message("HAMMER", rules.hammer_ms)
 	var pu := powerup
 	if pu.is_empty(): return
-	if pu.kind == "might" and t < pu.grow and every(1000) and muscle < 5:
+	if pu.kind == "might" and t < pu.grow and every(1000) and muscle < rules.muscle_max:
 		muscle += 1; sound("aahh"); blast(746, 131)
 	if t >= pu.until:
 		if pu.kind == "might": muscle = pu.saved
@@ -1067,23 +1062,26 @@ func message(text: String, ms: int) -> void:
 
 # --- enemies ---
 
-# Every five seconds a door may open and spit out a 'nascent', which becomes a spearman,
+# Every few seconds a door may open and spit out a 'nascent', which becomes a spearman,
 # a crossbowman or (rarely, later on) a magician once it is inside the arena.
 func _update_spawning() -> void:
 	var doors := all("door")
-	if doors.is_empty() or victory: return
-	var troop_div: int = tuning[0]
-	var wiz_rand: int = tuning[1]
-	var wiz_div: int = tuning[2]
-	var range_: int = tuning[3]
+	if not doors.is_empty() and not victory: _update_doors(doors)
+	_update_angels()
+
+
+func _update_doors(doors: Array[Ent]) -> void:
 	var army := count("spearman") + count("crossbowman") + count("magician")
-	if every(5000) and not count("nascent") and rand(11) + army < 8 + float(t) / troop_div:
-		_spawn(doors, "spearman" if rand(range_) < 14 else "crossbowman")
-	if every(16660) and t > 61000 and count("magician") < 3 and not count("nascent") \
-			and 10 + army < rand(wiz_rand) + float(t) / wiz_div:
+	if every(rules.troops_every) and not count("nascent") and rand(11) + army < 8 + float(t) / rules.troops_div:
+		_spawn(doors, "spearman" if rand(rules.troops_range) < 14 else "crossbowman")
+	if every(rules.wizards_every) and t > rules.wizards_from and count("magician") < 3 and not count("nascent") \
+			and 10 + army < rand(rules.wizards_rand) + float(t) / rules.wizards_div:
 		_spawn(doors, "magician")
-	# angels come for those who linger
-	if t > 301000 and every(4000) and not count("angel") and rand(100) + float(t) / 6000 > 120 and body:
+
+
+# Angels come for those who linger.
+func _update_angels() -> void:
+	if t > rules.angels_from and every(4000) and not count("angel") and rand(100) + float(t) / 6000 > rules.angels_over and body:
 		var a := add("angel", rand(695), -50 if rand(2) else 650)
 		if a:
 			a.speed = min(100.0, 10 + float(t) / 6000)
@@ -1126,7 +1124,7 @@ func _update_enemies() -> void:
 			bounce(en, ox, oy)
 			if en.kind != "spearman" and en.stun == 0: en.dir = random_dir_from_mask(self, FOUR_WAYS)
 		# a crushing blow kills once the body comes to rest
-		if en.wounds > ENEMIES[en.kind].lethal and en.speed < 40:
+		if en.wounds > rules[en.kind].lethal and en.speed < 40:
 			kill(en)
 			sound("axehit")
 			continue
@@ -1232,19 +1230,20 @@ func _crossbowman(en: Ent, b: Ent) -> void:
 	if en.finished == 12:
 		en.speed = rand(8) + 1
 		sound("arrow1")
-		shoot(en, "crossbow bolt", 60)
+		shoot(en, "crossbow bolt", rules.bolt_speed)
 	if b == null or dying: return
-	var lined := absf(en.x - b.x) < 20 or absf(en.y - b.y) < 20
-	if every(800) and lined and en.cooldown == 0 and not count("crossbow bolt"):
+	var lined: bool = absf(en.x - b.x) < rules.bow_sight or absf(en.y - b.y) < rules.bow_sight
+	if every(rules.bow_every) and lined and en.cooldown == 0 and (level > 2 or not count("crossbow bolt")):
 		en.look_at_point(b.x, b.y)
 		en.dir = js_round(en.dir / 8.0) * 8 % 32
-		en.cooldown = 3
+		en.cooldown = rules.bow_rest
 		en.speed = 1
 		en.force(12)
-		sound("warcry" if rand(2) else "warcry2")
+		if rules.bow_cry: sound("warcry" if rand(2) else "warcry2")
 
 
-# Magicians cast two kinds of bolt, and blink away when you get close.
+# Magicians cast two kinds of bolt, and blink away when you get close. Those of level 10 also
+# summon crossbowmen and angels.
 func _magician(en: Ent, b: Ent) -> void:
 	if en.stun > 0: return
 	if en.finished == 12:
@@ -1254,11 +1253,20 @@ func _magician(en: Ent, b: Ent) -> void:
 			if tp:
 				tp.charge = 2; tp.wounds = en.wounds; tp.dir = rand(32); tp.speed = 100
 			return
-		if en.cast == 2: shoot(en, "enemy spell", 40)
+		if en.cast == 2: shoot(en, "enemy spell", rules.spell_speed, dir_to(en.x, en.y, b.x, b.y) if rules.spell_aimed and b else null)
 		if en.cast == 3: shoot(en, "enemy spell 2", 33)
+		if en.cast == 4:               # the last wizards summon help
+			var cb := add("crossbowman", en.x + 29, en.y)
+			if cb:
+				init_enemy(cb); explode(en.x + 33, en.y + 1)
+		if en.cast == 5:
+			var a := add("angel", en.x + 35, en.y - 1)
+			if a:
+				explode(en.x + 34, en.y + 1); sound("wingflap")
+				if b: a.look_at_point(b.x, b.y)
 		en.cast = 0; en.speed = 8; en.dir = random_dir_from_mask(self, FOUR_WAYS)
 	if en.cast: return
-	if every(1000): en.charge += rand(10)
+	if every(1000): en.charge += rand(rules.wizard_charge)
 	if b == null or dying: return
 	if every(500) and en.near(b, 120) and not count("teleporter") and t > en.blink_at:
 		en.blink_at = t + 1000
@@ -1266,7 +1274,7 @@ func _magician(en: Ent, b: Ent) -> void:
 		sound("whoosh")
 	elif en.charge > 20 and every(1000):
 		en.charge = 0
-		en.cast = 2 + rand(2); en.look_at_point(b.x, b.y); en.force(12); en.speed = 0
+		en.cast = 2 + rand(rules.wizard_spells); en.look_at_point(b.x, b.y); en.force(12); en.speed = 0
 		sound("whoosh")
 
 
@@ -1292,12 +1300,12 @@ func _update_projectiles() -> void:
 			if big:
 				blast(p.x, p.y); sound("hit1")
 			en.wounds += 20 + rand(200) if big else rand(30)
-			en.stun = (rand(60) if big else rand(20)) * ENEMIES[en.kind].stun_tick
+			en.stun = (rand(60) if big else rand(20)) * rules[en.kind].stun_tick
 			en.dir = p.dir; en.speed = max(en.speed, 10.0)
 			if en.kind == "magician":
 				en.cast = 0; en.force(1)
 			else: en.force(13)
-			if en.wounds > ENEMIES[en.kind].lethal: kill(en)
+			if en.wounds > rules[en.kind].lethal: kill(en)
 			break
 		if p.dead: continue
 		for a in all("angel"):
@@ -1308,33 +1316,78 @@ func _update_projectiles() -> void:
 				if touch(p, q):
 					p.dead = true; q.dead = true; explode(p.x, p.y)
 	for bolt in all("crossbow bolt"):
+		if bolt.dead: continue
 		bolt.glide()
 		if hits_wall(bolt) or outside(bolt) or any_door_touches(bolt):
 			bolt.dead = true; continue
+		# explosions stop them, and so does another bolt
+		if all("Explode").any(func(e): return e.born < t and touch(bolt, e)):
+			bolt.dead = true; continue
+		for other in all("crossbow bolt"):
+			if other != bolt and touch(bolt, other):
+				bolt.dead = true; other.dead = true
+		if bolt.dead: continue
 		if b and touch(bolt, b):
 			bolt.dead = true; sound("hit1"); hurt(1, bolt.dir); continue
 		for en in all("spearman"):
 			if not touch(bolt, en): continue
 			bolt.dead = true
 			en.stun = rand(25) * 80; en.wounds += rand(50) + 30; en.force(13); bounce(en)
-			if en.wounds > ENEMIES.spearman.lethal: kill(en)
+			if en.wounds > rules.spearman.lethal: kill(en)
 			break
 	for name in ["enemy spell", "enemy spell 2"]:
 		for s in all(name):
 			s.glide()
 			if outside(s):
 				s.dead = true; continue
-			if hits_wall(s) or any_door_touches(s):
-				s.dead = true; blast(s.x, s.y); continue
+			# walls do not stop a wizard's bolts, they only flare; a door may
+			if name == "enemy spell" and rules.spell_doors and any_door_touches(s):
+				s.dead = true; explode(s.x, s.y); continue
+			if every(100) and _on_wall(s): blast(s.x, s.y)
 			if b and touch(s, b):
 				s.dead = true; explode(s.x, s.y)
-				sound("hit1" if name == "enemy spell" else "cannon2")
-				hurt(1 if name == "enemy spell" else 2, s.dir)
+				_spell_hits(name, s.dir)
 				continue
 			if name == "enemy spell 2":
 				for en in enemies():
 					if en.kind != "magician" and touch(s, en):
 						s.dead = true; explode(s.x, s.y); break
+
+
+	# the two kinds cancel each other, and the green one catches wizards in mid-blink
+	for s in all("enemy spell"):
+		for q in all("enemy spell 2"):
+			if touch(s, q):
+				s.dead = true; q.dead = true; explode(s.x, s.y); break
+		for tp in all("teleporter"):
+			if not s.dead and tp.born < t and touch(s, tp): tp.dead = true
+
+
+func _on_wall(s: Ent) -> bool:
+	return s.box() and _on_obstacle(s)
+
+
+# What a wizard's bolt does: it hurts, or, deeper down, drains souls or strength past any shield.
+func _spell_hits(name: String, d: int) -> void:
+	if dying or leaving or intro < 0: return
+	if name == "enemy spell":
+		sound("hit1")
+		if rules.spell_drain:
+			knock_back(d)
+			soul = maxi(0, soul - 10 - rand(40))
+			explode(745, 45)
+		else: hurt(rules.spell_hurt, d)
+		return
+	if rules.spell2_weakens:
+		knock_back(d)
+		muscle = maxi(1, muscle - 1)
+		sound("hurt1")
+		return
+	sound("cannon2")
+	hurt(rules.spell2_hurt, d)
+	if rules.spell2_flings:           # thrown across the room, and out of control for a while
+		body.dir = rand(32); body.speed = 20 + rand(40)
+		controls_back = t + 3000 + rand(1000)
 
 
 # --- souls, potions, debris, the gateway ---
@@ -1360,7 +1413,7 @@ func _update_things() -> void:
 			score += 50
 			soul = min(120, soul + 10)
 			glow()
-			sound("aahh" if rand(3) else "yes1")
+			sound(["aahh", "yes1", "spell%d" % (1 + rand(3))][rand(3)])
 		for m in all("magician"):
 			if touch(m, s):
 				s.dead = true; m.wounds = max(0, m.wounds - 100); explode(s.x, s.y)
@@ -1418,7 +1471,6 @@ func _update_ending() -> void:
 	if level == 10 and not victory and body and t > 5000 and not count("magician") and not count("teleporter"):
 		victory = true
 		score += 50000
-		message("VICTORY! FREE AT LAST!", 15000)
 		var g := add("gateway", 352, 301)
 		if g: g.speed = 0
 		sound("cannon2")

@@ -15,13 +15,13 @@ const BUTTONS := [["START", 65, 543, 222, 592], ["QUIT", 241, 545, 402, 594],
 const LAST_PAGE := 14
 # Title pages (by paragraph) where the 3D version differs from what the original says
 const PAGES := {
-	0: "W A S D - Walk;  the mouse turns you\nLeft / right click - Swing weapon; hold to swing harder\nE - Cast selected spell        Q - Cycle through spells\n1  2  3 - Choose weapon (sword, mace, axe)\nSPACE - Jump      SHIFT - Dash      F - Swap hands\n\nESC to pause the game\nF1 for more help",
+	0: "W A S D - Walk;  the mouse turns you\nLeft / right click - Swing weapon; hold to swing harder\nE - Cast selected spell        Q - Cycle through spells\n1  2  3 - Choose weapon, once you have found it\nSPACE - Jump      SHIFT - Dash      F - Swap hands\n\nESC to pause the game\nF1 for more help",
 	2: "*Gameplay*\n\nKill GUARDS to release SOULS\n\nCollect SOULS to charge your MAGIC\n\nCast a GATE spell to escape to the next level",
 	3: "*Gameplay*\n\nKill WIZARDS to release POTIONS\n\nCollect potions for temporary power-ups:\n   MIGHT increases your strength to maximum\n   SHIELD makes you invulnerable\n   HAMMER gives you the Sun Hammer",
 	5: "*Gameplay*\n\nThe SOULS bar at the bottom of the screen displays your MAGIC strength.\n\nIn the lower left corner is your MIGHT. To permanently increase it, you must completely fill your Souls bar. Your might affects the damage and speed of your swings.",
 	6: "*Gameplay*\n\nAbove your Might are your SHIELD and LIFE. Both will regenerate over time, but regaining Life will cost you Magic points. If your Life runs out you'll be banished to the Mortuum for another millennium...",
 	7: "*Gameplay*\n\nUnder the Souls bar are your four SPELLS. Q cycles through them, and the white mark on the Souls bar shows the required strength. The spell's name glows red when you have enough power to cast it.",
-	8: "*Gameplay*\n                            SPELLS\n\nDRAGON: Spews a stream of flame with limited range.\nLIGHTNING: Fires a powerful bolt.\nAPOCALYPSE: Destroys all enemies.\nGATE: Creates a gateway to the next level. It will disappear in a short time.",
+	8: "*Gameplay*\n                            SPELLS\n\nDRAGON: Spews a stream of flame with limited range.\nLIGHTNING: Fires a powerful bolt.\nAPOCALYPSE: Destroys all enemies... but the last three.\nGATE: Creates a gateway to the next level. It will disappear in a short time.",
 	12: "*Gameplay - General Tips*\n\nThe Wizards are your most dangerous foes. They cast a variety of spells, are hard to kill, and tend to teleport away when they see you approaching. Lightning and Dragon spells are often your best bet for dealing with them.",
 	13: "*Gameplay -- General Tips*\n\nJump over crossbow bolts, or dash straight through them.\nFor the list of keys at any time, press F1.",
 }
@@ -391,7 +391,7 @@ func _draw() -> void:
 	match main.scene:
 		"title": if screen == "title": _draw_title()
 		"over": if screen == "over": _draw_over()
-		"level": if main.world and main.world.leaving >= 0: _draw_banner()
+		"level": if main.world and main.world.leaving >= 0 and main.world.level < 10: _draw_banner()
 
 
 func _to_stage_transform() -> void:
@@ -519,15 +519,15 @@ func _draw_over() -> void:
 	_run([["Press ", Color(UI.EMBER, a), "bold"], ["SPACE", Color(UI.BONE, a), "bold"], [" to continue", Color(UI.EMBER, a), "bold"]], 400, 582, 20)
 
 
-# "ENTERING GATEWAY...": the red face on its navy shadow, as the original has them, across the
+# "ENTERING GATEWAY..." (level 9: "FINAL CHALLENGE!"): the red face on its navy shadow, as the original has them, across the
 # upper part of the screen.
 func _draw_banner() -> void:
 	var size := get_viewport_rect().size
 	var c := Vector2(size.x / 2, size.y * 0.3)
 	var words := "ENTERING GATEWAY..."
-	for def in main.data.game.frames[2].objects:
-		if def != null and def.type == "text" and String(def.name).begins_with("ENTERING"):
-			words = String(def.text.paragraphs[0].text).replace("\r", "").replace("\n", " ")
+	for start in ["ENTERING", "FINAL"]:
+		var own: String = main.data.level_text(main.world.level, start)
+		if own != "": words = own
 	UI.band(self, Rect2(c.x - 560, c.y - 62, 1120, 104), 0.7)
 	UI.text(self, words, c + Vector2(5, 5), 58, Color("#2a1c8c"), HORIZONTAL_ALIGNMENT_CENTER, "display", 0)
 	UI.text(self, words, c, 58, UI.BLOOD_HOT, HORIZONTAL_ALIGNMENT_CENTER, "display", 0)

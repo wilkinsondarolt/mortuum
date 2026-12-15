@@ -348,12 +348,13 @@ func drive(g: Mortuum, keys: Dictionary) -> void:
 	# --- spells: 1 Dragon, 3 Apocalypse, 4 Gate ---
 	var crowd := 0
 	for e in foes:
-		if dist(b, e) < 200: crowd += 1
+		if dist(b, e) < 200 and (g.level < 10 or e.kind != "magician"): crowd += 1
+	var gate_at: float = p.gateAt if g.rules.gate else INF      # level 10: nothing to save for
 	var spell := 0
 	if gate: spell = 0
-	elif g.soul >= p.gateAt and nearest_foe > p.gateCalm and not wall_ahead(g, b, b.dir, 120) and g.t - gate_cast > 3000: spell = 4
-	elif g.soul >= 40 + p.apocReserve and crowd >= p.apocCrowd and g.soul < p.gateAt - 10: spell = 3
-	elif g.soul >= p.dragonMin and target and g.soul < p.gateAt - 20 \
+	elif g.rules.gate and g.soul >= p.gateAt and nearest_foe > p.gateCalm and not wall_ahead(g, b, b.dir, 120) and g.t - gate_cast > 3000: spell = 4
+	elif g.soul >= 40 + p.apocReserve and crowd >= p.apocCrowd and g.soul < gate_at - 10: spell = 3
+	elif g.soul >= p.dragonMin and target and g.soul < gate_at - 20 \
 			and absf(rel(dir_toward(b, target), b.dir)) < p.dragonCone and dist(b, target) < 300: spell = 1
 	if spell:
 		if g.spell != spell:
@@ -365,7 +366,7 @@ func drive(g: Mortuum, keys: Dictionary) -> void:
 			if spell == 4: gate_cast = g.t
 
 	# --- weapon ---
-	var weapon := Mortuum.js_round(p.weapon)
+	var weapon := mini(Mortuum.js_round(p.weapon), g.rules.weapons)      # the best it has found
 	if g.weapon != weapon and g.weapon != 4 and not tap_wait:
 		keys["Digit%d" % weapon] = true; tap_wait = 2
 

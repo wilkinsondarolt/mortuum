@@ -47,6 +47,14 @@ func level_name(level: int) -> String:
 
 
 # What the level announces when it begins, like "Level 1:  Cruentus' Tomb".
+# A text of the level whose first words are `prefix`, on one line, or "".
+func level_text(level: int, prefix: String) -> String:
+	for def in frame(level).objects:
+		if def != null and def.type == "text" and String(def.name).begins_with(prefix):
+			return String(def.text.paragraphs[0].text).replace("\r", "").replace("\n", " ").strip_edges()
+	return ""
+
+
 func level_title(level: int) -> String:
 	for def in frame(level).objects:
 		if def != null and def.type == "text" and String(def.name).begins_with("Level"):

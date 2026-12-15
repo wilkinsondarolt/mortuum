@@ -15,15 +15,10 @@ const WEAPONS := {
 }
 const SPELLS := [null, { name = "Dragon", cost = 1 }, { name = "Lightning", cost = 11 },
 	{ name = "Apocalypse", cost = 40 }, { name = "Gate", cost = 90 }]
-# Spawning grows harder level by level: [troops divisor, wizard random, wizard divisor, range], in ms
-const LEVEL_TUNING := [null, null,
-	[35000, 12, 20000, 21], [35000, 12, 20000, 21], [30000, 12, 20000, 25], [30000, 12, 15000, 25],
-	[30000, 12, 15000, 25], [30000, 15, 12000, 20], [30000, 15, 10000, 23], [30000, 15, 12000, 23],
-	[30000, 15, 10000, 23], [30000, 15, 10000, 23]]
 const PROJECTILES := {
-	bolt = { radius = 0.25, hurt = 1, color = Color("#c0a070") },
-	spell = { radius = 0.3, hurt = 1, color = Color("#60ff90") },
-	spell2 = { radius = 0.4, hurt = 2, color = Color("#ff5030") },
+	bolt = { radius = 0.25, color = Color("#c0a070") },
+	spell = { radius = 0.3, color = Color("#60ff90") },
+	spell2 = { radius = 0.4, color = Color("#ff5030") },
 	fire = { radius = 0.35, color = Color("#ff8020") },
 	lightning = { radius = 0.4, color = Color("#a0f0ff") },
 }
@@ -35,6 +30,8 @@ var player: Player
 var camera: Camera3D
 var cam_pitch: Node3D
 var level := 1
+var rules: Dictionary                # this level's rules, from levels.gd
+var found := ""                      # the weapon found on this level, as the original announces it
 var time := 0.0                      # seconds into the level
 var paused := false
 var sounds := {}                     # name -> AudioStream
@@ -79,6 +76,9 @@ func start(game_data: GameData, lvl: int, carried: Dictionary, streams: Dictiona
 	if seed >= 0: rng.seed = seed
 	else: rng.randomize()
 	for k in carried: set(k, carried[k])
+	rules = Levels.rules_for(level)
+	muscle = mini(muscle, rules.muscle_start)
+	found = data.level_text(level, "You've")
 	arena = Arena.new()
 	add_child(arena)
 	arena.build(data, level)
@@ -171,9 +171,11 @@ func _physics_process(dt: float) -> void:
 	if not playing(): return
 	time += dt
 	messages = messages.filter(func(m): return m.until > time)
-	# every 10 s the hourglass shows briefly, until it runs out at about 300 s and stays
-	if mark(10, dt): hourglass = mini(12, 2 + int(time / 30))
-	if hourglass > 1 and mark(3, dt) and time < 301: hourglass = 1
+	# every 10 s the hourglass shows briefly, until it runs out (at 300 s on level 1, 170-180 s
+	# later on) and stays
+	if mark(10, dt): hourglass = mini(12, 2 + int(time * 1000 / rules.glass_step))
+	if hourglass > 1 and mark(3, dt) and time * 1000 < rules.glass_until: hourglass = 1
+	if mark(181, dt) and time < 182: sound("gethim")      # the angels are near
 	_update_intro(dt)
 	if player.visible:
 		_update_blade()
@@ -316,7 +318,7 @@ func _update_health(dt: float) -> void:
 	if shield < 4 and time >= shield_timer:
 		shield += 1; shield_timer = time + 10
 	# a full pentagram makes you stronger
-	if soul >= 120 and every("might", 12, dt) and muscle < 5:
+	if soul >= 120 and every("might", 12, dt) and muscle < rules.muscle_max:
 		muscle += 1; soul = 0
 		if powerup.get("kind") == "might": powerup.saved += 1
 		sound("whoosh04")
@@ -355,19 +357,19 @@ func _update_powerup() -> void:
 			score += 1000; powerup.until += 5; continue
 		match p.color_i:
 			0:
-				powerup = { kind = "might", until = time + 20, saved = muscle, grow = time + 10 }
-				message("MIGHT", 20)
+				powerup = { kind = "might", until = time + rules.might_ms / 1000.0, saved = muscle, grow = time + 10 }
+				message("MIGHT", rules.might_ms / 1000.0)
 			1:
-				powerup = { kind = "shield", until = time + 25, saved = shield }
+				powerup = { kind = "shield", until = time + rules.shield_ms / 1000.0, saved = shield }
 				shield = 5
-				message("SHIELD", 25)
+				message("SHIELD", rules.shield_ms / 1000.0)
 			_:
-				powerup = { kind = "hammer", until = time + 30, saved = weapon }
+				powerup = { kind = "hammer", until = time + rules.hammer_ms / 1000.0, saved = weapon }
 				weapon = 4
 				player.set_weapon(4)
-				message("HAMMER", 30)
+				message("HAMMER", rules.hammer_ms / 1000.0)
 	if powerup.is_empty(): return
-	if powerup.kind == "might" and time < powerup.grow and every("grow", 1, get_physics_process_delta_time()) and muscle < 5:
+	if powerup.kind == "might" and time < powerup.grow and every("grow", 1, get_physics_process_delta_time()) and muscle < rules.muscle_max:
 		muscle += 1; sound("aahh")
 	if time >= powerup.until:
 		if powerup.kind == "might": muscle = powerup.saved
@@ -378,9 +380,10 @@ func _update_powerup() -> void:
 		sound("phantom3")
 
 
+# The mace is found on level 3 and the axe on level 5; until then their keys do nothing.
 func choose_weapon(n: int) -> void:
+	if n > rules.weapons or n < 1: return
 	if not powerup.is_empty() and powerup.kind == "hammer": return
-	n = wrapi(n, 1, 4)
 	if n == weapon: return
 	weapon = n
 	player.set_weapon(n)
@@ -426,9 +429,15 @@ func _update_spells(dt: float) -> void:
 		sound("cannon2")
 		for en in enemies.duplicate():
 			puff(en.global_position + Vector3(0, 1, 0), Color("#ffa020"), 1.3)
+			if level == 10:            # the last wizards shrug it off, and their servants score nothing
+				if en.kind == "magician": continue
+				score -= en.s.score
+				kills -= 1
+				kill(en, "apocalypse")
+				continue
 			score += en.s.carnage - en.s.score
 			kill(en, "apocalypse")
-	elif spell == 4:
+	elif spell == 4 and rules.gate:
 		soul -= 90
 		sound("cannon2")
 		var g := Models.gateway()
@@ -452,23 +461,27 @@ func spawn_enemy(kind: String, at: Vector3) -> Enemy:
 	return en
 
 
-# Every five seconds a door may open and let out a spearman or crossbowman; later, magicians.
+# Every few seconds a door may open and let out a spearman or crossbowman; later, magicians.
 func _update_spawning(dt: float) -> void:
-	if arena.doors.is_empty() or victory: return
-	var tuning: Array = LEVEL_TUNING[level + 1]
 	var army := enemies.size()
 	var ms := time * 1000
-	if every("troops", 5, dt) and rand(11) + army < 8 + ms / tuning[0]:
-		_from_door("spearman" if rand(tuning[3]) < 14 else "crossbowman")
-	if every("wizards", 16.66, dt) and time > 61 and _count_kind("magician") < 3 and 10 + army < rand(tuning[1]) + ms / tuning[2]:
-		_from_door("magician")
+	if not arena.doors.is_empty() and not victory:
+		if every("troops", rules.troops_every / 1000.0, dt) and rand(11) + army < 8 + ms / rules.troops_div:
+			_from_door("spearman" if rand(rules.troops_range) < 14 else "crossbowman")
+		if every("wizards", rules.wizards_every / 1000.0, dt) and ms > rules.wizards_from and _count_kind("magician") < 3 \
+				and 10 + army < rand(rules.wizards_rand) + ms / rules.wizards_div:
+			_from_door("magician")
 	# angels come for those who linger
-	if time > 301 and every("angels", 4, dt) and angels.is_empty() and rand(100) + ms / 6000 > 120 and player_alive():
-		var a := Models.angel()
-		add_child(a)
-		a.position = Vector3(rng.randf_range(0, Arena.SIZE.x), 3.5, -2.0 if rand(2) else Arena.SIZE.y + 2)
-		angels.append({ node = a, slain = -1.0, struck = false, speed = minf(14, 3 + time / 60) })
-		sound("wingflap")
+	if ms > rules.angels_from and every("angels", 4, dt) and angels.is_empty() and rand(100) + ms / 6000 > rules.angels_over and player_alive():
+		spawn_angel(Vector3(rng.randf_range(0, Arena.SIZE.x), 3.5, -2.0 if rand(2) else Arena.SIZE.y + 2))
+
+
+func spawn_angel(at: Vector3) -> void:
+	var a := Models.angel()
+	add_child(a)
+	a.position = at
+	angels.append({ node = a, slain = -1.0, struck = false, speed = minf(14, 3 + time / 60) })
+	sound("wingflap")
 
 
 # Now and then one of them shouts, the likelier the more of them there are; wizards chant.
@@ -532,7 +545,12 @@ func _update_shots(dt: float) -> void:
 		s.life -= dt
 		n.position += s.vel * dt
 		var p: Vector3 = n.position
-		if s.life <= 0 or p.y < 0.05 or (arena.is_wall(p) and p.y < Arena.WALL_H):
+		# walls do not stop a wizard's bolts, they only flare
+		var wall: bool = arena.is_wall(p) and p.y < Arena.WALL_H
+		if wall and s.kind in ["spell", "spell2"]:
+			wall = false
+			if every("flare", 0.1, dt): puff(p, PROJECTILES[s.kind].color, 0.5)
+		if s.life <= 0 or p.y < 0.05 or wall:
 			if s.kind != "bolt" or s.life > 0: puff(p, PROJECTILES[s.kind].color, 0.5)
 			s.life = -1
 			continue
@@ -557,15 +575,45 @@ func _update_shots(dt: float) -> void:
 				if player.invulnerable > 0: continue      # dashed through it
 				s.life = -1
 				puff(p, PROJECTILES[s.kind].color, 0.6)
-				sound("cannon2" if s.kind == "spell2" else "hit1")
-				hurt(PROJECTILES[s.kind].hurt, s.vel)
+				_shot_hits(s.kind, s.vel)
 				continue
+			# explosions stop a bolt, and so does another bolt; the wizards' two kinds cancel out
+			if s.kind == "bolt" and fx.any(func(f): return f.grow >= 0.8 and f.node.position.distance_to(p) < f.grow * 0.5):
+				s.life = -1; continue
+			for q in shots:
+				if q != s and not q.from_player and q.life > 0 and ((s.kind == "bolt") == (q.kind == "bolt")) \
+						and (s.kind == "bolt" or s.kind != q.kind) and q.node.position.distance_to(p) < 0.35:
+					q.life = -1; s.life = -1; puff(p, Color.WHITE, 0.5)
+			if s.life < 0: continue
 			if s.kind == "spell2":
 				for en in enemies:
 					if en.kind != "magician" and _hits_body(p, en.global_position, en.s.radius + r):
 						s.life = -1; puff(p, Color("#ff5030"), 0.8); break
 	for s in shots.filter(func(s): return s.life < 0): s.node.queue_free()
 	shots = shots.filter(func(s): return s.life >= 0)
+
+
+# What an enemy's shot does: it hurts, or, deeper down, a wizard's drains souls or strength past
+# any shield.
+func _shot_hits(kind: String, vel: Vector3) -> void:
+	if intro > 0: return
+	if kind == "spell" and rules.spell_drain:
+		sound("hit1")
+		player.knock_back(vel)
+		soul = maxi(0, soul - 10 - rand(40))
+		puff(player.global_position + Vector3(0, 1.4, 0), Color("#70b0ff"), 0.8)
+	elif kind == "spell2" and rules.spell2_weakens:
+		sound("hurt1")
+		player.knock_back(vel)
+		muscle = maxi(1, muscle - 1)
+	elif kind == "spell2":
+		sound("cannon2")
+		hurt(rules.spell2_hurt, vel)
+		if rules.spell2_flings:         # thrown across the room, and out of control for a while
+			player.knock_back(Vector3.FORWARD.rotated(Vector3.UP, rng.randf() * TAU), 16, 3.0 + rng.randf())
+	else:
+		sound("hit1")
+		hurt(rules.spell_hurt if kind == "spell" else 1, vel)
 
 
 # Does a point touch a standing body (a 1.8-tall capsule at `feet` with radius r)?
@@ -613,7 +661,7 @@ func _update_pickups(dt: float) -> void:
 				puff(n.position, Color("#70b0ff"), 0.7)
 				score += 50
 				soul = min(120, soul + 10)
-				sound("aahh" if rand(3) else "yes1")
+				sound(["aahh", "yes1", "spell%d" % (1 + rand(3))][rand(3)])
 				player.model.gulp()
 		else:
 			p.vel = p.vel.move_toward(Vector3.ZERO, 2 * dt)
@@ -624,7 +672,7 @@ func _update_pickups(dt: float) -> void:
 				puff(n.position, Color.WHITE, 0.6); _remove_pickup(p)
 
 
-# --- angels: they come for those who linger past five minutes ---
+# --- angels: they come for those who linger ---
 
 func _update_angels(dt: float) -> void:
 	for a in angels.duplicate():

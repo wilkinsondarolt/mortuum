@@ -23,6 +23,10 @@ func _init() -> void:
 	_voices()
 	_death_to_game_over()
 	_level_keys()
+	_weapons_found()
+	_wizard_spells()
+	_last_level()
+	_level_progress()
 	print("all passed" if failed == 0 else "%d failed" % failed)
 	quit(1 if failed else 0)
 
@@ -51,7 +55,8 @@ func step(g: Mortuum, keys: Array, n: int) -> void:
 
 
 func clear_enemies(g: Mortuum) -> void:
-	g.tuning = [1e12, 1, 1e12, 1]
+	g.rules.troops_every = 1 << 40
+	g.rules.wizards_every = 1 << 40
 	for e in g.enemies(): e.dead = true
 
 
@@ -324,3 +329,108 @@ func _level_keys() -> void:
 		var want := n in [3, 5]
 		if want != (g.scene == "level") or (want and g.level != n): ok = false
 	check(ok, "only 3 and 5 start at a later level from the title")
+
+
+# The mace is found on level 3 and the axe on level 5; before that their keys do nothing.
+func _weapons_found() -> void:
+	var got := []
+	for lvl in [1, 2, 3, 4, 5, 10]:
+		var g := level(lvl)
+		var best := 1
+		for n in [2, 3]:
+			step(g, ["Digit%d" % n], 1); step(g, [], 1)
+			best = maxi(best, g.weapon)
+		got.append(best)
+	check(got == [1, 1, 2, 2, 3, 3], "the mace is found on level 3, the axe on level 5 %s" % [got])
+
+
+# Put a wizard's bolt on the body and see what it does.
+func _hit_by(lvl: int, kind: String) -> Mortuum:
+	var g := level(lvl)
+	calm(g)
+	g.intro = 0; g.soul = 100; g.muscle = 4; g.shield = 1; g.shield_timer = 1 << 40; g.life = 1
+	for e in g.enemies(): e.dead = true
+	var s := g.add(kind, g.body.x, g.body.y)
+	s.speed = 0
+	step(g, [], 1)
+	return g
+
+
+func _wizard_spells() -> void:
+	var a := _hit_by(1, "enemy spell")
+	var b := _hit_by(1, "enemy spell 2")
+	var c := _hit_by(5, "enemy spell 2")
+	var d := _hit_by(6, "enemy spell")
+	var e := _hit_by(10, "enemy spell")
+	var f := _hit_by(10, "enemy spell 2")
+	check([a.life, b.life, c.life, d.life, e.life, f.life] == [2, 3, 1, 1, 3, 4] and c.muscle == 3 and d.soul <= 90 and d.soul > 50
+		and a.soul == 100 and f.controls_back > f.t + 2000,
+		"wizards' bolts hurt, then weaken (5-9), drain souls (6-9) and fling you about (10)")
+	# walls do not stop them
+	var g := level(1)
+	clear_enemies(g)
+	var s: Ent = null
+	for y in range(60, 540, 10):
+		for x in range(60, 600, 10):
+			if s == null and g.is_obstacle(x, y) and absf(x - g.body.x) > 80:
+				s = g.add("enemy spell", x, y); s.speed = 0
+	step(g, [], 5)
+	check(s != null and not s.dead, "walls do not stop a wizard's bolt")
+	s = g.add("enemy spell", 100, 300)
+	var q := g.add("enemy spell 2", 100, 300)
+	s.speed = 0; q.speed = 0
+	step(g, [], 1)
+	var bolt := g.add("crossbow bolt", 500, 450)
+	bolt.speed = 0
+	g.explode(500, 450)
+	step(g, [], 2)
+	check(s.dead and q.dead and bolt.dead, "the two kinds cancel out, and explosions stop bolts")
+
+
+# Level 10 ends only when the three wizards are dead: no Gate, and Apocalypse leaves them standing.
+func _last_level() -> void:
+	var g := level(10)
+	g.soul = 120; g.spell = 4
+	step(g, ["KeyW"], 1); step(g, [], 1)
+	var no_gate := g.count("gateway") == 0 and g.soul == 120
+	g.spell = 3
+	var cb := g.add("crossbowman", 200, 200)
+	g.init_enemy(cb)
+	step(g, ["KeyW"], 1); step(g, [], 1)
+	var stand := g.count("magician") + g.count("teleporter") == 3 and cb.dead
+	var helped := {}
+	for i in 50 * 120:
+		g.life = 1; g.shield = 4
+		step(g, [], 1)
+		for k in ["crossbowman", "angel"]:
+			if g.count(k): helped[k] = true
+		if helped.size() == 2: break
+	check(no_gate and stand and helped.size() == 2, "level 10: no Gate, Apocalypse spares the wizards, and they summon help")
+	for e in g.enemies() + g.all("teleporter"): e.dead = true
+	var n := 0
+	while not g.victory and n < 500:
+		g.life = 1; step(g, [], 1); n += 1
+	check(g.victory and g.count("gateway") == 1, "killing them opens the gateway home")
+
+
+# The levels get harder: more arrivals, tougher foes, shorter potions.
+func _level_progress() -> void:
+	var arrivals := []
+	for lvl in [1, 2]:
+		var g := level(lvl, 5)
+		var n := 0
+		var last := 0
+		for i in 50 * 60:
+			for e in g.enemies(): e.dead = true
+			g.life = 1
+			step(g, [], 1)
+			var now := g.count("nascent")
+			if now > last: n += 1
+			last = now
+		arrivals.append(n)
+	var tough := range(1, 11).map(func(l): return Levels.rules_for(l).spearman.lethal)
+	var g := level(1)
+	g.muscle = 5
+	g.start_level(2)
+	check(arrivals[1] > arrivals[0] and tough == [150, 150, 150, 200, 200, 200, 200, 240, 240, 240] and g.muscle == 2,
+		"levels get harder (arrivals in a minute %s), and level 2 saps your strength" % [arrivals])
