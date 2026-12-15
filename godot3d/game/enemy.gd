@@ -54,7 +54,8 @@ func setup(w, k: String) -> void:
 	model = EnemyRig.new(self, k)
 	add_child(model)
 	collision_layer = 2
-	collision_mask = 1 | 2
+	collision_mask = 1 | 2 | 4
+	if k == "crossbowman": collision_layer = 4     # he doesn't slow the player, who pushes past him
 	heading = _four_ways() if k != "spearman" else _eight_ways()
 
 
@@ -138,6 +139,7 @@ func _spearman(dt: float) -> Vector3:
 			model.strike()
 			world.sound("hit1")
 			world.hurt(1, to)
+			p.stop()
 			state = "walk"
 			stun = 1.6
 			aggro = 3

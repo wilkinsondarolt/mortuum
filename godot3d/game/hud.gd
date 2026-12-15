@@ -327,7 +327,7 @@ func _messages(w: World, c: Vector2) -> void:
 		UI.text(self, w.found, Vector2(c.x, c.y + 162), 18, Color("#50e060" if w.rules.weapons == 2 else "#ff5040", f), HORIZONTAL_ALIGNMENT_CENTER, "bold", 4)
 	if w.intro > 0:
 		UI.band(self, Rect2(c.x - 220, c.y + 96, 440, 36), 0.5)
-		text("The summoning...", Vector2(c.x, c.y + 121), 22, Color("#f08cff"), HORIZONTAL_ALIGNMENT_CENTER, "italic")
+		text("The summoning...  Enter: skip", Vector2(c.x, c.y + 121), 22, Color("#f08cff"), HORIZONTAL_ALIGNMENT_CENTER, "italic")
 
 
 # The original's hourglass, 2 (full) to 12 (run out), at twice its size.

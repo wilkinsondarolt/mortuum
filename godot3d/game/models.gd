@@ -153,6 +153,19 @@ static func orb(color: Color, r: float) -> Node3D:
 	return root
 
 
+# The summoning's flash: a glowing five-pointed star that lies flat.
+static func pentagram(r: float) -> Node3D:
+	var root := node("Pentagram")
+	var glow := mat(Color(1.0, 0.25, 1.0, 0.8), 4)
+	for i in 5:
+		var a := TAU * i / 5
+		var b := TAU * (i + 2) / 5
+		var p := Vector3(sin(a), 0, -cos(a)) * r
+		var q := Vector3(sin(b), 0, -cos(b)) * r
+		part(root, box(0.05, 0.03, p.distance_to(q)), glow, (p + q) / 2, Vector3(0, atan2(q.x - p.x, q.z - p.z), 0))
+	return root
+
+
 static func lightning() -> Node3D:
 	var root := node("Lightning")
 	part(root, capsule(0.09, 1.3), mat(Color("#a0f0ff"), 8), Vector3.ZERO, Vector3(PI / 2, 0, 0))

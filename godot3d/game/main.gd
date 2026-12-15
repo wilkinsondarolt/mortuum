@@ -227,6 +227,7 @@ func _unhandled_input(event: InputEvent) -> void:
 				KEY_DOWN, KEY_S: _pause_point(wrapi(hud.pause_sel + 1, 0, n))
 				KEY_ENTER, KEY_KP_ENTER, KEY_SPACE: _pause_choice(hud.pause_sel)
 			return
+		if scene == "level" and world and event.physical_keycode in [KEY_ENTER, KEY_KP_ENTER]: world.skip_intro()
 		if scene == "title":
 			match event.physical_keycode:
 				KEY_ENTER, KEY_KP_ENTER, KEY_SPACE: _enter(1)

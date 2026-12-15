@@ -8,6 +8,11 @@ const SIZE := Vector2(GameData.ARENA_W * GameData.PX, GameData.ARENA_H * GameDat
 
 var grid: Dictionary
 var cell := GameData.CELL * GameData.PX
+# Is this point on one of the doors?
+func at_door(p: Vector3) -> bool:
+	return doors.any(func(d): return Vector2(d.node.global_position.x - p.x, d.node.global_position.z - p.z).length() < 1.1)
+
+
 var doors: Array = []          # [{ pos: Vector3 (in front of it, on open floor), facing: Vector3 }]
 var center := Vector3(SIZE.x / 2, 0, SIZE.y / 2)
 

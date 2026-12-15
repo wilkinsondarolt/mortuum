@@ -49,6 +49,8 @@ func run(m: Main) -> void:
 	await _blade_kills()
 	await _spearman_pokes()
 	await _bolts()
+	await _summoning()
+	await _bumping()
 	await _gateway()
 	await _wizard_blinks()
 	await _voices()
@@ -158,6 +160,86 @@ func _bolts() -> void:
 	c.move = Vector2.ZERO
 	await ticks(40)
 	check(w.shield == 4, "dashing through a crossbow bolt")
+
+
+# The skull's arrival, on the original's clock.
+func _summoning() -> void:
+	main.seed = 1
+	main.new_game(1)
+	var w := main.world
+	w.arena.doors.clear()
+	var piled := 0
+	var body_at := 0.0
+	var head_at := 0.0
+	var life_then := 0
+	while w.time < 12.5:
+		await ticks(1)
+		piled = maxi(piled, w._stars.size())
+		if w.player.visible and body_at == 0:
+			body_at = w.time; life_then = w.life
+		if body_at > 0 and w.player.model.head.visible and w.player.weapon_pivot.visible and head_at == 0: head_at = w.time
+	check(piled == 13 and w._stars.is_empty(), "eight flashes and five more pile up, then go (%d)" % piled)
+	check(absf(body_at - 11.6) < 0.05 and absf(head_at - body_at - 0.2) < 0.04, "the body comes at 11.6 s, its head and weapon 0.2 s later (%.2f, %.2f)" % [body_at, head_at])
+	check(life_then == 1, "you recover while you are being summoned (life %d)" % life_then)
+	main.new_game(1)
+	main.world.skip_intro()
+	await ticks(2)
+	check(main.world.player.visible, "Enter skips it")
+
+
+# Running into each kind of enemy, and being hit.
+func _bumping() -> void:
+	var got := {}
+	for kind in ["nobody", "spearman", "crossbowman", "magician", "stab", "bolt", "standing"]:
+		var w := await quiet_level(1)
+		face_open(w, 6)
+		var p := w.player
+		p.weapon_pivot.position.y = 50             # only the bodies meet
+		var ahead := p.forward()
+		var from := p.global_position
+		if kind in Enemy.STATS:
+			w.spawn_enemy(kind, in_front(w, 2.5)).stun = INF
+		if kind != "standing": p.controls.move = Vector2(0, 1)
+		var back := false
+		for i in 50:
+			await ticks(1)
+			if i == 20 and kind in ["stab", "bolt", "standing"]:
+				w.hurt(1, -ahead)
+				if kind == "stab": p.stop()
+				if kind == "stab" and p.velocity.length() < 0.1: got.stopped = true
+			if (p.global_position - from).dot(ahead) > 0.3 and p.velocity.dot(ahead) < -0.5: back = true
+		p.controls.move = Vector2.ZERO
+		got[kind] = [snappedf((p.global_position - from).dot(ahead), 0.1), back, p.stunned > 0]
+	var free: float = got.nobody[0]
+	check(got.spearman[0] < 2 and not got.spearman[1], "a spearman stops you %s" % str(got.spearman))
+	check(got.crossbowman[0] > free - 1.0 and not got.crossbowman[1], "you push past a crossbowman %s, alone %s" % [got.crossbowman, got.nobody])
+	check(got.magician[1], "a wizard throws you back %s" % str(got.magician))
+	check(got.bolt[1] and not got.bolt[2] and not got.stab[1] and got.has("stopped"), "a hit sends you back with your controls, a stab stops you %s" % str([got.bolt, got.stab]))
+	var w := await quiet_level(1)
+	var at := w.arena.random_open(w.rng, 1.5, w.player.global_position, 4)
+	var a := w.spawn_enemy("crossbowman", at + Vector3(-0.3, 0.1, 0))
+	var b := w.spawn_enemy("spearman", at + Vector3(0.3, 0.1, 0))
+	a.stun = INF; b.stun = INF
+	await ticks(30)
+	check(a.global_position.distance_to(b.global_position) > 0.6, "enemies don't walk through each other")
+	main.new_game(1)
+	w = main.world
+	w.skip_intro()
+	await ticks(3)
+	for en in w.enemies.duplicate(): w.kill(en)
+	var d: Dictionary = w.arena.doors[0]
+	w.arena.doors.assign([d])
+	var p := w.player
+	p.global_position = d.pos + d.facing * 1.2 + Vector3(0, 0.05, 0)
+	p.rotation.y = atan2(d.facing.x, d.facing.z)
+	p.controls.move = Vector2(0, 1)
+	var bounced := false
+	for i in 60:
+		await ticks(1)
+		bounced = bounced or p.recoiling > 0
+	p.controls.move = Vector2.ZERO
+	check(bounced, "a door throws you back")
+	check(absf(got.standing[0]) < 0.1, "standing still, a hit doesn't move you %s" % str(got.standing))
 
 
 func _gateway() -> void:
@@ -408,7 +490,7 @@ func _skull_moves() -> void:
 	var casting: bool = rig.palm_glow.visible and rig.hands[0].y > 1.1 and rig.hands[0].z < -0.4
 	c.cast = false
 	await ticks(60)
-	p.knock_back(-p.forward())
+	p.recoil(-p.forward())
 	await ticks(6)
 	var reeled := rig.body.rotation.x
 	await ticks(60)

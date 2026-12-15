@@ -50,7 +50,10 @@ var shield_timer := 0.0
 var weapon := 1
 var powerup := {}                    # { kind, until, saved, grow }
 var spell := 1
-var intro := 2.0                     # seconds until the skull is summoned
+const SUMMONING := 11.6
+var intro := SUMMONING               # seconds until the skull is summoned
+var _stars: Array[Node3D] = []       # the summoning's flashes, which pile up until it is done
+var _arming := 0.0                   # seconds until the head and the weapon follow the body
 var dying := 0.0
 var gone := -1.0
 var leaving := -1.0
@@ -110,7 +113,6 @@ func start(game_data: GameData, lvl: int, carried: Dictionary, streams: Dictiona
 	# level 10 has no doors: its three wizards wait in the crypt
 	for a in data.actives(level):
 		if a[0] == "magician": spawn_enemy("magician", Vector3(a[1].x, 0.1, a[1].z))
-	sound("breathe")
 	message(data.level_title(level), 8)
 
 
@@ -183,6 +185,8 @@ func _physics_process(dt: float) -> void:
 	if hourglass > 1 and mark(3, dt) and time * 1000 < rules.glass_until: hourglass = 1
 	if mark(181, dt) and time < 182: sound("gethim")      # the angels are near
 	_update_intro(dt)
+	# the summoning leaves you weak; you recover during the first seconds, even before you appear
+	if time > 3 and time < 17 and mark(1.5, dt) and life > 1 and dying <= 0: life -= 1
 	if player.visible:
 		_update_blade()
 		_update_spells(dt)
@@ -197,20 +201,63 @@ func _physics_process(dt: float) -> void:
 	_update_ending(dt)
 
 
-# The skull is summoned in the middle of the crypt: heartbeats, flashes, then a blast.
+# The skull is summoned in the middle of the crypt, on the original's clock (events 194-209 and
+# 645): eight heartbeats whose flashes pile up, rings of sparks from 8 s, five more flashes at
+# 10.8 s, then a blast and the body; its head and weapon follow with the last sparks.
 func _update_intro(dt: float) -> void:
+	if _arming > 0:
+		_arming -= dt
+		if _arming <= 0:
+			_spark_ring()
+			player.model.head.visible = true
+			player.weapon_pivot.visible = true
 	if intro <= 0: return
-	var before := intro
+	var was := SUMMONING - intro
 	intro -= dt
-	if floori(before * 3) != floori(intro * 3):
-		puff(arena.center + Vector3(rng.randf_range(-1, 1), 0.5, rng.randf_range(-1, 1)), Color("#ff30ff"), 0.4)
+	var now := SUMMONING - intro
+	var crossed := func(step: float) -> int:        # which multiple of `step` was just passed, or 0
+		var n := floori(now / step + 0.001)
+		return n if n != floori(was / step + 0.001) else 0
+	player.rotation.y += player.controls.turn       # you can look about meanwhile
+	for i in _stars.size(): _stars[i].rotation.y += dt * (0.8 if i % 2 else -0.8)
+	var beat: int = crossed.call(1.0)
+	if beat >= 1 and beat <= 8:
+		_star(Vector3(0, 0.05 + 0.2 * (beat - 1), 0), 1.2 - 0.09 * beat)
 		sound("breathe")
+	var ring: int = crossed.call(0.2)
+	if ring >= 40: _spark_ring()
+	if ring == 54:
+		for p in [[0, -37], [38, -10], [23, 26], [-22, 29], [-33, -8]]: _star(Vector3(p[0], 5, p[1]) * GameData.PX, 0.5)
 	if intro <= 0:
+		for s in _stars: s.queue_free()
+		_stars.clear()
+		player.model.head.visible = false
+		player.weapon_pivot.visible = false
+		_arming = 0.2
 		player.visible = true
 		player.process_mode = Node.PROCESS_MODE_INHERIT
 		player.model.summoned()
 		for i in 6: puff(player.global_position + Vector3(rng.randf_range(-1.2, 1.2), 1, rng.randf_range(-1.2, 1.2)), Color("#ffa020"), 0.8)
 		sound("cannon2")
+
+
+func skip_intro() -> void:
+	if intro > 0.001: intro = 0.001
+
+
+func _star(at: Vector3, r: float) -> void:
+	var s := Models.pentagram(r)
+	add_child(s)
+	s.position = arena.center + at
+	_stars.append(s)
+
+
+func _spark_ring() -> void:
+	var n := 0
+	for p in [[0, -21], [20, -5], [18, 17], [-18, 17], [-20, -5], [-6, -5], [6, -5], [9, 2], [0, 7], [-9, 3]]:
+		spark(arena.center + Vector3(p[0] * GameData.PX, 0.3 + 0.35 * (n * 3 % 5), p[1] * GameData.PX))
+		n += 1
+	sound("phantom3")
 
 
 # --- the blade ---
@@ -269,7 +316,10 @@ func _strike(en: Enemy, w: Dictionary, spin: float, along: float) -> void:
 		blood(en.global_position + Vector3(0, 1.0, 0), damage)
 		if en.kind == "spearman": score += 10
 	else:
-		player.knock_back(-player.forward(), 5, 0.2)    # glances off: both recoil
+		# glances off: both recoil (but crossbowmen don't push you back until level 3)
+		if en.kind != "crossbowman" or level > 2:
+			player.recoil(-player.forward())
+			if en.kind == "magician" or level < 3: player.stunned = maxf(player.stunned, 0.4 - fmod(time, 0.4))
 
 
 func kill(en: Enemy, how := "blade") -> void:
@@ -299,7 +349,7 @@ func kill(en: Enemy, how := "blade") -> void:
 
 func hurt(amount: int, from: Vector3) -> void:
 	if not player_alive() or intro > 0 or player.invulnerable > 0: return
-	player.knock_back(from)
+	player.recoil(from)
 	if shield == 5:
 		sound("aahh"); puff(player.global_position + Vector3(0, 1, 0), Color("#40a0ff"), 0.6); return
 	if shield > 1:
@@ -316,8 +366,6 @@ func hurt(amount: int, from: Vector3) -> void:
 func _update_health(dt: float) -> void:
 	if dying > 0:
 		_update_death(dt); return
-	# the summoning leaves you weak; you recover during the first seconds
-	if time > 3 and time < 17 and every("recover", 1.5, dt) and life > 1: life -= 1
 	# souls heal you, ten at a time
 	if time > 31 and every("heal", 8, dt) and life > 1 and soul > 9:
 		soul -= 10; life -= 1; sound("breathe")
@@ -608,18 +656,19 @@ func _shot_hits(kind: String, vel: Vector3) -> void:
 	if intro > 0: return
 	if kind == "spell" and rules.spell_drain:
 		sound("hit1")
-		player.knock_back(vel)
+		player.recoil(vel)
 		soul = maxi(0, soul - 10 - rand(40))
 		puff(player.global_position + Vector3(0, 1.4, 0), Color("#70b0ff"), 0.8)
 	elif kind == "spell2" and rules.spell2_weakens:
 		sound("hurt1")
-		player.knock_back(vel)
+		player.recoil(vel)
 		muscle = maxi(1, muscle - 1)
 	elif kind == "spell2":
 		sound("cannon2")
 		hurt(rules.spell2_hurt, vel)
 		if rules.spell2_flings:         # thrown across the room, and out of control for a while
-			player.knock_back(Vector3.FORWARD.rotated(Vector3.UP, rng.randf() * TAU), 16, 3.0 + rng.randf())
+			var speed := (20 + rand(40)) * 50.0 / 8.0 * GameData.PX
+			player.fling(Vector3.FORWARD.rotated(Vector3.UP, rng.randf() * TAU), speed, 3.0 + rng.randf())
 	else:
 		sound("hit1")
 		hurt(rules.spell_hurt if kind == "spell" else 1, vel)

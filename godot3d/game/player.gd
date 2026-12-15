@@ -16,6 +16,7 @@ const DASH_TIME := 0.18
 const DASH_COOLDOWN := 0.75
 const SWING_LIMIT := 1.9          # radians either side of straight ahead
 const HAND_X := 0.42
+const BRAKE := 30.0               # how fast a recoil dies down
 const BLADE_Y := 1.0
 
 # what the player (or a test) asks for this tick
@@ -43,8 +44,8 @@ var weapon_kind := 0
 var dash_left := 0.0
 var dash_cool := 0.0
 var dash_dir := Vector3.ZERO
-var knock := Vector3.ZERO
-var stunned := 0.0                # no control while knocked back
+var recoiling := 0.0              # seconds left of going back the way you came
+var stunned := 0.0                # no control: dazed, or flung across the room
 var invulnerable := 0.0
 var blade_hit_wall := false
 
@@ -104,6 +105,7 @@ func _physics_process(dt: float) -> void:
 	if world == null or not world.playing(): return
 	var c := controls
 	stunned = maxf(0, stunned - dt)
+	recoiling = maxf(0, recoiling - dt)
 	invulnerable = maxf(0, invulnerable - dt)
 	dash_cool = maxf(0, dash_cool - dt)
 
@@ -114,14 +116,15 @@ func _physics_process(dt: float) -> void:
 	# --- walking, jumping, dashing ---
 	var basis := global_transform.basis
 	var want := Vector3.ZERO
-	if stunned <= 0:
+	if stunned <= 0 and recoiling <= 0:
 		want = (-basis.z * c.move.y + basis.x * c.move.x)
 		want.y = 0
 		if want.length() > 1: want = want.normalized()
 	var speed: float = SPEED * (1.0 + 0.04 * (world.muscle - 1))
 	var horiz := Vector3(velocity.x, 0, velocity.z)
-	horiz = horiz.move_toward(want * speed, ACCEL * dt)
+	horiz = horiz.move_toward(want * speed, (BRAKE if recoiling > 0 else ACCEL) * dt)
 	if c.dash and dash_cool <= 0 and stunned <= 0:
+		recoiling = 0
 		dash_dir = want.normalized() if want.length() > 0.1 else -basis.z
 		dash_left = DASH_TIME
 		dash_cool = DASH_COOLDOWN
@@ -131,8 +134,6 @@ func _physics_process(dt: float) -> void:
 	if dash_left > 0:
 		dash_left -= dt
 		horiz = dash_dir * DASH_SPEED
-	horiz += knock
-	knock = knock.move_toward(Vector3.ZERO, 30 * dt)
 	velocity.x = horiz.x
 	velocity.z = horiz.z
 	if is_on_floor():
@@ -141,7 +142,9 @@ func _physics_process(dt: float) -> void:
 			world.sound("exert1")
 	else:
 		velocity.y -= GRAVITY * dt
+	var going := Vector3(velocity.x, 0, velocity.z)
 	move_and_slide()
+	_bump(going)
 
 	# --- the weapon ---
 	if c.swap_hand:
@@ -193,8 +196,44 @@ func blade_speed() -> float:
 	return swing_vel + turn_vel
 
 
-func knock_back(dir: Vector3, strength := 7.0, time := 0.35) -> void:
-	knock = Vector3(dir.x, 0, dir.z).normalized() * strength
-	velocity.y = maxf(velocity.y, 2.5)
-	stunned = time
+# You ran into something at speed `going`. Walls and spearmen simply stop you; wizards and doors
+# throw you back; crossbowmen are brushed aside (enemy.gd). As in the original.
+func _bump(going: Vector3) -> void:
+	if recoiling > 0 or going.length() < 1: return
+	for i in get_slide_collision_count():
+		var hit := get_slide_collision(i)
+		if hit.get_normal().dot(going.normalized()) > -0.3: continue
+		var en := hit.get_collider() as Enemy
+		if (en and en.kind == "magician") or (en == null and world.arena.at_door(hit.get_position())):
+			velocity = Vector3(going.x, velocity.y, going.z)
+			recoil()
+			return
+
+
+# A hit sends you back the way you came, as fast as you were going, until you have braked to a
+# stop. Standing still, you stay where you are. `from`: which way the blow pushes the pose.
+func recoil(from := Vector3.ZERO) -> void:
+	var v := Vector3(velocity.x, 0, velocity.z)
+	dash_left = 0
+	if recoiling <= 0 and v.length() > 0.5:
+		v = -v.limit_length(SPEED * 1.5)
+		velocity.x = v.x; velocity.z = v.z
+		recoiling = v.length() / BRAKE
+	model.flinch(from if from != Vector3.ZERO else v)
+
+
+# Stopped dead, by a spearman.
+func stop() -> void:
+	velocity.x = 0; velocity.z = 0
+	recoiling = 0
+	dash_left = 0
+
+
+# Thrown along `dir`, with no control for a while.
+func fling(dir: Vector3, speed: float, secs: float) -> void:
+	var v := Vector3(dir.x, 0, dir.z).normalized() * speed
+	velocity.x = v.x; velocity.z = v.z
+	recoiling = speed / BRAKE
+	dash_left = 0
+	stunned = secs
 	model.flinch(dir)
