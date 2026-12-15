@@ -84,45 +84,7 @@ static func weapon(kind: int) -> Array:
 			return [root, 1.35]
 
 
-# --- the enemies ---
-
-static func spearman() -> Node3D:
-	var root := node("Spearman")
-	var skin := mat(Color("#e0a070"))
-	part(root, capsule(0.3, 1.2), mat(Color("#c86818")), Vector3(0, 0.62, 0))
-	part(root, sphere(0.2), skin, Vector3(0, 1.38, 0))
-	part(root, cyl(0.05, 0.24, 0.22, 8), mat(Color("#8a8a90"), 0, 0.4, 0.6), Vector3(0, 1.55, 0))   # helmet
-	var spear := node("Spear")
-	spear.position = Vector3(0.3, 1.0, 0)
-	root.add_child(spear)
-	part(spear, cyl(0.025, 0.025, 1.9), mat(Color("#6a4020")), Vector3(0, 0, -0.55), Vector3(PI / 2, 0, 0))
-	part(spear, cyl(0.0, 0.07, 0.3, 6), mat(Color("#d0d0d8"), 0, 0.3, 0.8), Vector3(0, 0, -1.6), Vector3(-PI / 2, 0, 0))
-	return root
-
-
-static func crossbowman() -> Node3D:
-	var root := node("Crossbowman")
-	part(root, capsule(0.3, 1.2), mat(Color("#2f6a30")), Vector3(0, 0.62, 0))
-	part(root, sphere(0.2), mat(Color("#e0a070")), Vector3(0, 1.38, 0))
-	part(root, cyl(0.0, 0.26, 0.38, 8), mat(Color("#1d4a20")), Vector3(0, 1.58, 0.02))     # hood
-	var bow := node("Bow")
-	bow.position = Vector3(0, 1.05, -0.3)
-	root.add_child(bow)
-	part(bow, box(0.08, 0.08, 0.7), mat(Color("#6a4020")), Vector3(0, 0, -0.1))
-	part(bow, box(0.7, 0.05, 0.06), mat(Color("#403030")), Vector3(0, 0, -0.4))
-	return root
-
-
-static func magician() -> Node3D:
-	var root := node("Magician")
-	var robe := mat(Color("#5a1878"))
-	part(root, cyl(0.15, 0.5, 1.4, 8), robe, Vector3(0, 0.7, 0))
-	part(root, sphere(0.19), mat(Color("#d8b090")), Vector3(0, 1.5, 0))
-	part(root, cyl(0.0, 0.26, 0.7, 8), robe, Vector3(0, 1.9, 0))                           # hat
-	part(root, cyl(0.03, 0.03, 1.8), mat(Color("#4a3020")), Vector3(0.45, 0.9, -0.1))       # staff
-	part(root, sphere(0.12), mat(Color("#60ff90"), 4), Vector3(0.45, 1.85, -0.1), Vector3.ZERO, "Orb")
-	return root
-
+# --- the angels (the other enemies are in enemy_rig.gd) ---
 
 static func angel() -> Node3D:
 	var root := node("Angel")

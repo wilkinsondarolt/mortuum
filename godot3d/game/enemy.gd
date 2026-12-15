@@ -30,7 +30,7 @@ var heading := Vector3.FORWARD
 var knock := Vector3.ZERO
 var poked := false
 var target_at := Vector3.ZERO
-var model: Node3D
+var model: EnemyRig             # the animated body; it follows, the rules are here
 var flash := 0.0
 var shouting := 0.0             # seconds left of a shout (or a wizard's chant)
 var _timers := {}
@@ -48,10 +48,7 @@ func setup(w, k: String) -> void:
 	cs.shape = shape
 	cs.position.y = 0.9
 	add_child(cs)
-	match k:
-		"spearman": model = Models.spearman()
-		"crossbowman": model = Models.crossbowman()
-		_: model = Models.magician()
+	model = EnemyRig.new(self, k)
 	add_child(model)
 	collision_layer = 2
 	collision_mask = 1 | 2
@@ -99,16 +96,11 @@ func _physics_process(dt: float) -> void:
 	hit_cool = maxf(0, hit_cool - dt)
 	flash = maxf(0, flash - dt)
 	shouting = maxf(0, shouting - dt)
-	model.scale.y = 1.0 + 0.12 * absf(sin(shouting * 14)) if kind != "magician" else 1.0
 	var walk := Vector3.ZERO
 	if stun > 0:
 		stun -= dt
 		if stun <= 0 and state != "blink": state = "walk"
-		model.rotation.x = -0.35 * minf(1.0, stun * 2)   # reeling
-	elif shouting > 0 and kind != "magician": model.rotation.x = 0.12
-	else:
-		model.rotation.x = 0
-		walk = call("_" + kind, dt)
+	elif shouting <= 0 or kind == "magician": walk = call("_" + kind, dt)
 	# a crushing blow kills once the body comes to rest
 	if wounds > s.lethal and knock.length() < 4:
 		world.kill(self)
@@ -126,7 +118,7 @@ func _physics_process(dt: float) -> void:
 		heading = _four_ways() if kind != "spearman" else (-heading).rotated(Vector3.UP, world.rng.randf_range(-0.8, 0.8))
 		if knock.length() > 3: knock = -knock * 0.4
 	if walk.length() > 0.1 and state == "walk": face(walk, dt, 6)
-	model.position.y = 0.06 * absf(sin(Time.get_ticks_msec() * 0.012)) if walk.length() > 0.1 else 0.0
+	model.update(dt)
 
 
 # --- spearmen: wander, grow bold, charge ---
@@ -134,15 +126,13 @@ func _spearman(dt: float) -> Vector3:
 	var p: Player = world.player
 	var to := to_player()
 	var dist := to.length()
-	var spear := model.get_node("Spear")
 	if state == "charge":
 		state_time -= dt
 		face(to, dt, 3)
-		# the poke: the spear jabs forward and back
-		spear.position.z = -0.35 * absf(sin(state_time * 9))
 		if not poked and dist < 1.45 and absf(p.global_position.y - global_position.y) < 1.2 \
 				and to.normalized().dot(-global_transform.basis.z) > 0.5:
 			poked = true
+			model.strike()
 			world.sound("hit1")
 			world.hurt(1, to)
 			state = "walk"
@@ -150,7 +140,6 @@ func _spearman(dt: float) -> Vector3:
 			aggro = 3
 			heading = -to.normalized()
 		if state_time <= 0: state = "walk"
-		spear.position.z = 0 if state != "charge" else spear.position.z
 		return -global_transform.basis.z * s.speed * 2.3 if state == "charge" else Vector3.ZERO
 	if every("wander", 1.0, dt) and _rand(3) == 0 and aggro < _rand(10): heading = _eight_ways()
 	if world.dying or not world.player_alive(): return heading * s.speed
@@ -170,15 +159,12 @@ func _spearman(dt: float) -> Vector3:
 func _crossbowman(dt: float) -> Vector3:
 	var p: Player = world.player
 	var to := to_player()
-	var bow := model.get_node("Bow")
 	cooldown = maxf(0, cooldown - dt)
 	if state == "aim":
 		state_time -= dt
 		face(to, dt, 4)
-		bow.rotation.x = 0.15                     # raised
 		if state_time <= 0:
 			state = "walk"
-			bow.rotation.x = 0
 			var from := global_position + Vector3(0, 1.05, 0) - global_transform.basis.z * 0.5
 			world.shoot("bolt", from, (target_at - from).normalized(), 14.0, self)
 			world.sound("arrow1")
@@ -199,7 +185,6 @@ func _crossbowman(dt: float) -> Vector3:
 # --- magicians: gather power, cast, blink away ---
 func _magician(dt: float) -> Vector3:
 	var to := to_player()
-	var orb := model.get_node("Orb")
 	if state == "blink":
 		state_time -= dt
 		if state_time <= 0:
@@ -214,9 +199,7 @@ func _magician(dt: float) -> Vector3:
 	if state == "cast":
 		state_time -= dt
 		face(to, dt, 6)
-		orb.scale = Vector3.ONE * (1.0 + (0.7 - state_time) * 2)
 		if state_time <= 0:
-			orb.scale = Vector3.ONE
 			state = "walk"
 			heading = _four_ways()
 			if cast_kind == 1:
@@ -231,7 +214,6 @@ func _magician(dt: float) -> Vector3:
 			if cast_kind == 2: world.shoot("spell", from, (aim - from).normalized(), 10.0, self)
 			else: world.shoot("spell2", from, (aim - from).normalized(), 8.0, self)
 		return Vector3.ZERO
-	orb.scale = Vector3.ONE * (1.0 + absf(sin(shouting * 10)))
 	if every("power", 1.0, dt): charge += _rand(10)
 	if every("turn", 3.0, dt) and _rand(3) == 0: heading = _four_ways()
 	if world.dying or not world.player_alive(): return heading * s.speed
@@ -264,8 +246,6 @@ func wound(damage: int, push_dir: Vector3, crush: int) -> bool:
 	knock = Vector3(push_dir.x, 0, push_dir.z).normalized() * spd
 	aggro = 3
 	flash = 0.15
-	if kind == "magician" and state != "blink":
-		state = "walk"
-		model.get_node("Orb").scale = Vector3.ONE
+	if kind == "magician" and state != "blink": state = "walk"
 	elif kind == "spearman": state = "walk"
 	return true

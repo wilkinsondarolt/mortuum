@@ -66,6 +66,7 @@ var shots: Array = []                # [{ node, kind, vel, from_player, life }]
 var pickups: Array = []              # [{ node, kind, vel, born, color_i }]
 var gateways: Array = []             # [{ node, vel, open_until }]
 var angels: Array = []               # [{ node, slain, struck }]
+var fallen: Array[EnemyRig] = []     # the dead, until they sink into the floor
 var fx: Array = []                   # [{ node, life, total, grow }]
 var _timers := {}
 var _fire_wait := 0.0
@@ -275,6 +276,14 @@ func kill(en: Enemy, how := "blade") -> void:
 	if en.kind == "magician":
 		puff(en.global_position + Vector3(0, 1, 0), Color("#a040ff"), 1.2)
 		drop("potion", en.global_position + Vector3(0, 0.1, 0))
+	if en.visible:                  # its body stays behind for a moment
+		var b := en.model
+		var at := en.global_transform
+		en.remove_child(b)
+		add_child(b)
+		b.global_transform = at
+		b.die(en.knock)
+		fallen.append(b)
 	en.queue_free()
 
 
@@ -728,6 +737,10 @@ func blood(at: Vector3, damage: int) -> void:
 
 
 func _update_fx(dt: float) -> void:
+	for b in fallen.duplicate():
+		if b.lie(dt, arena) and fallen.size() <= 16: continue
+		fallen.erase(b)
+		b.queue_free()
 	for f in fx:
 		f.life -= dt
 		if f.grow > 0:

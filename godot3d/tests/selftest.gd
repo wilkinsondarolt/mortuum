@@ -59,6 +59,7 @@ func run(m: Main) -> void:
 	await _ui()
 	await _bot_walks_around_walls()
 	await _skull_moves()
+	await _enemies_move()
 	print("all passed" if failed == 0 else "%d failed" % failed)
 	get_tree().quit(1 if failed else 0)
 
@@ -471,3 +472,68 @@ func _ui() -> void:
 	await ticks(2)
 	check(paused and frozen and helped and back and missed and resumed and main.scene == "title" and main.world == null and main.high_score == high,
 		"the pause menu resumes, shows the help, and quits to the title without scoring")
+
+
+# The enemies' animation: hands on what they carry, a pose for each thing they do, and a body that
+# falls over, lies there and goes away.
+func _enemies_move() -> void:
+	var bad := []
+	var feet_slid := 0.0
+	var planted := 0
+	var flat := true
+	var gone := true
+	var upright := true
+	for kind in ["spearman", "crossbowman", "magician"]:
+		var w := await quiet_level(2)
+		w.player.invulnerable = INF
+		var en := w.spawn_enemy(kind, w.arena.random_open(w.rng, 1.5, w.player.global_position, 8))
+		var rig: EnemyRig = en.model
+		en.aggro = -100; en.cooldown = INF; en.charge = -100000
+		en._timers["blink_at"] = INF
+		var was := []
+		for i in 150:
+			await ticks(1)
+			if i < 40: continue
+			if absf(rig.body.rotation.x) > 0.5: upright = false
+			var now: Array = rig.feet.map(func(f): return en.to_global(f))
+			for f in 2:
+				# turning on the spot moves a foot too: count only straight walking
+				if not was.is_empty() and rig.feet[f].y < 0.06 and was[2 + f] < 0.06 and absf(angle_difference(en.rotation.y, was[4])) < 0.002:
+					feet_slid += Vector2(now[f].x - was[f].x, now[f].z - was[f].z).length()
+					planted += 1
+			was = now + [rig.feet[0].y, rig.feet[1].y, en.rotation.y]
+		var rest: Vector3 = rig.item.position
+		var held: bool = rig.hands[1].distance_to(rig.item.position) < 0.2
+		en.shout(0.48)
+		await ticks(16)
+		if not held or rig.item.position.y < rest.y + 0.15: bad.append(kind + " shout")
+		await ticks(40)
+		match kind:
+			"spearman":
+				en.state = "charge"; en.state_time = 1.1; en.poked = true
+				await ticks(25)
+				if absf(rig.item.rotation.x) > 0.25 or rig.hands[0].distance_to(rig.item.transform * Vector3(0, 0, -0.42)) > 0.15: bad.append("charge")
+			"crossbowman":
+				en.state = "aim"; en.state_time = 0.7; en.target_at = w.player.global_position + Vector3.UP
+				await ticks(36)
+				if rig.item.position.y < 1.1 or not rig.bolt.visible: bad.append("aim")
+				await ticks(10)
+				if rig.bolt.visible: bad.append("shot")
+			"magician":
+				var orb: float = rig.orb.scale.x
+				en._start_cast(2)
+				await ticks(38)
+				if rig.orb.scale.x < orb + 0.3 or rig.item.position.y < rest.y + 0.1: bad.append("cast")
+		await ticks(60)
+		var lean: float = rig.body.rotation.x
+		en.wound(95, en.global_transform.basis.z, 3)
+		await ticks(7)
+		if rig.body.rotation.x < lean + 0.1: bad.append(kind + " reel")
+		w.kill(en)
+		await ticks(70)
+		if not is_instance_valid(rig) or rig.global_transform.basis.y.normalized().y > 0.2: flat = false
+		await ticks(100)
+		if is_instance_valid(rig) or not w.fallen.is_empty(): gone = false
+	check(upright and planted > 20 and feet_slid / maxi(1, planted) < 0.02, "enemies walk on planted feet (%.3f m a tick)" % (feet_slid / maxi(1, planted)))
+	check(bad.is_empty(), "they shout, charge, aim, shoot, cast and reel %s" % str(bad))
+	check(flat and gone, "the dead topple, lie there and sink away")

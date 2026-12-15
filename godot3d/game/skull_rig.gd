@@ -5,53 +5,20 @@
 # It only follows. The blade that hits things is the player's weapon_pivot, which the weapon arm
 # reaches for; nothing here changes the rules.
 class_name SkullRig
-extends Node3D
+extends Rig
 
-const HIP_Y := 0.74
-const LEG := 0.36                   # thigh and shin, each
-const ARM := 0.36                   # upper arm and forearm, each
 const SHOULDER := Vector3(0.25, 0.54, 0.02)     # from the hips
-const RUN := 6.5                    # the speed the full stride is made for
 const COLUMNS := 17                 # of the cloak, round the back from one arm to the other
 const CLOAK_ARC := 2.05             # radians to each side of straight behind
 const CLOAK_ROWS := [[0.70, 0.13], [0.61, 0.29], [0.30, 0.31], [-0.05, 0.37], [-0.38, 0.46]]   # [height from the hips, radius]
 
 
-# A value (or vector) on a spring.
-class Spring:
-	var at = 0.0
-	var vel = 0.0
-	var k: float
-	var c: float
-	func _init(start, stiff: float, damp: float) -> void:
-		at = start; vel = start * 0.0; k = stiff; c = damp
-	func step(target, dt: float):
-		vel += ((target - at) * k - vel * c) * dt
-		at += vel * dt
-		return at
-
-
 var player                           # Player
-var body: Node3D                     # hips up: leans and twists
-var head: Node3D
 var jaw: MeshInstance3D
 var palm_glow: MeshInstance3D
-var feet := [Vector3.ZERO, Vector3.ZERO]        # left, right, in the player's space
-var hands := [Vector3.ZERO, Vector3.ZERO]
-
-var _thighs: Array[MeshInstance3D] = []
-var _shins: Array[MeshInstance3D] = []
-var _boots: Array[MeshInstance3D] = []
-var _uppers: Array[MeshInstance3D] = []
-var _fores: Array[MeshInstance3D] = []
-var _palms: Array[MeshInstance3D] = []
 var _cloak := ArrayMesh.new()
 var _cloak_mat: StandardMaterial3D
 
-var _t := 0.0
-var _phase := 0.0                    # 0..1, one step of each leg
-var _walk := 0.0                     # 0 standing .. 1 walking
-var _air := 0.0                      # 0 on the floor .. 1 in the air
 var _was_floor := true
 var _fall := 0.0                     # speed of the fall so far
 var _lean := Spring.new(Vector3.ZERO, 130.0, 17.0)      # x pitch, z roll
@@ -97,26 +64,14 @@ func _init() -> void:
 	for s in [-1, 1]:
 		Models.part(head, Models.sphere(0.068), socket, Vector3(0.085 * s, 0.02, -0.175))
 		Models.part(head, Models.sphere(0.026), Models.mat(Color("#ff2010"), 4), Vector3(0.085 * s, 0.02, -0.225), Vector3.ZERO, "Eye")
-	_cloak_mat = StandardMaterial3D.new()
-	_cloak_mat.albedo_color = Color("#7a0a14")
-	_cloak_mat.roughness = 0.9
-	_cloak_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	_cloak_mat = cloth(Color("#7a0a14"))
 	Models.part(head, _hood(), _cloak_mat)
 
-	var cloth := MeshInstance3D.new()
-	cloth.mesh = _cloak
-	cloth.name = "Cloak"
-	body.add_child(cloth)
+	Models.part(body, _cloak, null, Vector3.ZERO, Vector3.ZERO, "Cloak")
 	for i in COLUMNS:
 		_hem.append(Spring.new(Vector3.ZERO, 55.0 + 14.0 * (i % 3), 8.0))
 		_mid.append(Spring.new(Vector3.ZERO, 130.0, 14.0))
-	for s in 2:
-		_thighs.append(Models.part(self, Models.capsule(0.065, LEG + 0.08), robe))
-		_shins.append(Models.part(self, Models.capsule(0.05, LEG + 0.06), bone))
-		_boots.append(Models.part(self, Models.box(0.12, 0.09, 0.26), boot))
-		_uppers.append(Models.part(self, Models.capsule(0.065, ARM + 0.06), robe))
-		_fores.append(Models.part(self, Models.capsule(0.045, ARM + 0.04), bone))
-		_palms.append(Models.part(self, Models.sphere(0.075), bone))
+	add_limbs(robe, bone, boot, robe, bone, bone)
 	palm_glow = Models.part(self, Models.sphere(0.13), Models.mat(Color(1.0, 0.25, 1.0, 0.55), 4))
 	palm_glow.visible = false
 
@@ -134,23 +89,8 @@ static func _hood() -> ArrayMesh:
 				quad.append(Vector3(sin(a) * row[1], row[0], cos(a) * row[1] + row[2]))
 			tris.append_array([quad[0], quad[1], quad[2], quad[0], quad[2], quad[3]])
 	var m := ArrayMesh.new()
-	_facets(m, tris, null)
+	facets(m, tris, null)
 	return m
-
-
-# Flat-shaded triangles into a mesh.
-static func _facets(m: ArrayMesh, tris: PackedVector3Array, material: Material) -> void:
-	var normals := PackedVector3Array()
-	for i in range(0, tris.size(), 3):
-		var n := (tris[i + 2] - tris[i]).cross(tris[i + 1] - tris[i]).normalized()
-		for j in 3: normals.append(n)
-	var arrays := []
-	arrays.resize(Mesh.ARRAY_MAX)
-	arrays[Mesh.ARRAY_VERTEX] = tris
-	arrays[Mesh.ARRAY_NORMAL] = normals
-	m.clear_surfaces()
-	m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
-	if material: m.surface_set_material(0, material)
 
 
 # --- things that happen ---
@@ -185,7 +125,6 @@ func gulp() -> void:                 # a soul goes down
 # --- the pose ---
 
 func update(dt: float) -> void:
-	_t += dt
 	var inv: Basis = player.global_transform.basis.inverse()
 	var vel: Vector3 = inv * player.velocity
 	var flat := Vector3(vel.x, 0, vel.z)
@@ -199,14 +138,8 @@ func update(dt: float) -> void:
 	if not on_floor and _was_floor and vel.y > 2: _squat.vel -= 1.4
 	_fall = maxf(_fall, -vel.y) if not on_floor else 0.0
 	_was_floor = on_floor
-	_air = move_toward(_air, 0.0 if on_floor else 1.0, dt * 9)
-	_walk = move_toward(_walk, 1.0 if speed > 0.5 and on_floor else 0.0, dt * 7)
-
-	# the stride is as long as the foot's time on the floor at this speed, so feet do not slide
-	var run := clampf(speed / RUN, 0, 1.15)
-	var reach := lerpf(0.14, 0.34, minf(run, 1))
-	var planted := lerpf(0.62, 0.36, minf(run, 1))
-	_phase = fposmod(_phase + minf(speed, 9.0) * dt * planted / (2 * reach), 1)
+	step_gait(dt, speed, speed > 0.5 and on_floor, on_floor)
+	var run := _run
 	var bounce := absf(sin(_phase * TAU)) * 0.05 * run * _walk
 
 	# hips and torso
@@ -226,7 +159,7 @@ func update(dt: float) -> void:
 	body.rotation = Vector3(_lean.at.x + _flinch.at.x, _twist.at + sin(_phase * TAU) * 0.1 * _walk * run, _lean.at.z + _flinch.at.z) + shake
 
 	_pose_head(dt, dying, breath)
-	_pose_legs(flat / speed if speed > 0.1 else Vector3.FORWARD, hip, reach, planted, vel.y, dying)
+	pose_legs(flat / speed if speed > 0.1 else Vector3.FORWARD, hip, vel.y, 0.05 if dying > 0 else 0.0)
 	_pose_weapon(dt)
 	_pose_arms(dt, run, dying)
 	_pose_cloak(dt, vel, run)
@@ -259,32 +192,6 @@ func _pose_head(dt: float, dying: float, breath: float) -> void:
 	if dying > 0: open = 0.6 + 0.4 * sin(_t * 23)
 	jaw.position.y = -0.2 - 0.07 * open - 0.004 * breath
 	jaw.rotation.x = -0.3 * open
-
-
-func _pose_legs(along: Vector3, hip: Vector3, reach: float, planted: float, rise: float, dying: float) -> void:
-	for i in 2:
-		var side := -1.0 if i == 0 else 1.0
-		var p := fposmod(_phase + 0.5 * i, 1)
-		var stand := Vector3(0.12 * side, 0.05, 0.05 * side)
-		var step := Vector3(0.09 * side, 0.05, 0)
-		if p < planted: step += along * reach * (1 - 2 * p / planted)
-		else:
-			var q := (p - planted) / (1 - planted)
-			step += along * reach * (2 * smoothstep(0, 1, q) - 1)
-			step.y += sin(q * PI) * lerpf(0.08, 0.24, reach / 0.34)
-		var foot := stand.lerp(step, _walk)
-		# in the air: knees up on the way up, reaching for the floor on the way down
-		var tuck := clampf(0.5 + rise * 0.1, 0, 1)
-		var air := Vector3(0.11 * side, lerpf(0.1, 0.34, tuck), -0.14 * side * tuck + 0.06)
-		foot = foot.lerp(air, _air)
-		if dying > 0: foot.x += 0.05 * side
-		var top := hip + Vector3(0.1 * side, -0.04, 0).rotated(Vector3.UP, body.rotation.y * 0.3)
-		var knee := _joint(top, foot, LEG, Vector3(0.15 * side, 0, -1))
-		feet[i] = knee[1]
-		_bone(_thighs[i], top, knee[0])
-		_bone(_shins[i], knee[0], knee[1])
-		_boots[i].position = knee[1] + Vector3(0, 0.0, -0.05)
-		_boots[i].rotation.x = -clampf((feet[i].y - 0.05) * 2.2, 0, 0.7)       # toes hang while lifted
 
 
 # The weapon as it looks, hung from the pivot that does the hitting: it arcs round the shoulder,
@@ -324,14 +231,7 @@ func _pose_arms(dt: float, run: float, dying: float) -> void:
 	_off_hand.k = 420.0 if casting else 170.0
 	_off_hand.c = 34.0 if casting else 20.0
 	_off_hand.step(free, dt)
-	for i in 2:
-		var s := -1.0 if i == 0 else 1.0
-		var shoulder: Vector3 = body.transform * Vector3(SHOULDER.x * s, SHOULDER.y, SHOULDER.z)
-		var elbow := _joint(shoulder, grip if i == main else _off_hand.at, ARM, Vector3(0.7 * s, -1, 0.5))
-		hands[i] = elbow[1]
-		_bone(_uppers[i], shoulder, elbow[0])
-		_bone(_fores[i], elbow[0], elbow[1])
-		_palms[i].position = elbow[1]
+	for i in 2: pose_arm(i, SHOULDER, grip if i == main else _off_hand.at)
 	palm_glow.visible = casting
 	if casting:
 		palm_glow.position = hands[1 - main] + Vector3(0, 0.05, -0.08)
@@ -375,20 +275,4 @@ func _pose_cloak(dt: float, vel: Vector3, run: float) -> void:
 			var c: Vector3 = grid[i + 1][r + 1]
 			var d: Vector3 = grid[i][r + 1]
 			tris.append_array([a, c, b, a, d, c])
-	_facets(_cloak, tris, _cloak_mat)
-
-
-# Two bones of length `l` from `from` towards `to`, bending towards `bend`: [joint, end].
-static func _joint(from: Vector3, to: Vector3, l: float, bend: Vector3) -> Array:
-	var d := to - from
-	var far := clampf(d.length(), 0.05, 2 * l - 0.005)
-	var dir := d.normalized() if d.length() > 0.001 else Vector3.DOWN
-	var side := bend - dir * bend.dot(dir)
-	side = side.normalized() if side.length() > 0.001 else Vector3.FORWARD
-	return [from + dir * far / 2 + side * sqrt(maxf(0, l * l - far * far / 4)), from + dir * far]
-
-
-static func _bone(m: MeshInstance3D, a: Vector3, b: Vector3) -> void:
-	var y := (b - a).normalized()
-	var x := y.cross(Vector3.BACK if absf(y.z) < 0.9 else Vector3.RIGHT).normalized()
-	m.transform = Transform3D(Basis(x, y, x.cross(y)), (a + b) / 2)
+	facets(_cloak, tris, _cloak_mat)
