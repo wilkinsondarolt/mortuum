@@ -274,18 +274,14 @@ func _run_while_dying() -> void:
 
 # Enemies shout now and then, wizards mutter, and a slain wizard says its last word.
 func _voices() -> void:
-	var w = JSON.parse_string(FileAccess.get_file_as_string("res://ai/best.json")).weights if FileAccess.file_exists("res://ai/best.json") else []
-	var brain := Brain.new(w)
 	var heard := {}
 	for lvl in [3, 6]:
 		var g := level(lvl, lvl)
 		g.muted = false
-		var keys := {}
+		for x in [150, 650]: g.add("magician", x, 150)
 		for i in 50 * 90:
 			if g.scene != "level": break
 			g.life = 1
-			if g.body: brain.drive(g, keys)
-			Brain.apply_keys(g, keys)
 			g.update()
 			for snd in g.sounds: heard[snd] = true
 			g.sounds.clear()

@@ -5,7 +5,8 @@
 // Games run in headless Godot workers (godot/ai/brain.gd), several at once, far faster than real
 // time: each worker reads one game per line on stdin and answers with a RESULT line.
 //
-// usage: node tools/evolve.mjs [--gens 200] [--pop 80] [--seeds 4] [--workers 9] [--minutes 15] [--fresh]
+// usage: node tools/evolve.mjs [--gens 200] [--pop 80] [--seeds 4] [--workers 9] [--minutes 15] [--fresh] [--rescore]
+// --rescore starts from the saved best but forgets its score, for when the game's rules changed.
 // The best brain so far is saved to godot/ai/best.json; watch it with `npm run remake -- --ai`.
 // Set GODOT to the Godot 4 binary if it is not on your PATH as `godot`.
 import { spawn, spawnSync } from 'node:child_process';
@@ -116,7 +117,7 @@ let history = saved && fs.existsSync(historyFile) ? JSON.parse(fs.readFileSync(h
 let gen0 = saved ? saved.generation + 1 : 0;
 let population = Array.from({ length: POP }, (_, i) =>
   saved ? (i === 0 ? saved.weights : child(saved.weights, saved.weights, 0.2, 0.3)) : i === 0 ? new Array(WEIGHTS).fill(0) : randomBrain());
-let bestEver = saved ? saved.fitness : -Infinity;
+let bestEver = saved && !arg('rescore', false) ? saved.fitness : -Infinity;
 let stalled = 0;
 
 console.log(`${WEIGHTS} genes, population ${POP}, ${SEEDS} games each, ${WORKERS} workers${saved ? `, resuming at generation ${gen0}` : ''}`);
