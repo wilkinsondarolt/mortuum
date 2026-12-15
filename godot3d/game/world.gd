@@ -154,12 +154,18 @@ func mark(secs: float, dt: float) -> bool:
 	return floori(time / secs) != floori((time - dt) / secs)
 
 
+# The wizards' chants and last word were recorded some 13 dB quieter than the explosions, which
+# buried them: they play louder, and everything else a little softer.
+static func loudness(name: String) -> float:
+	return 3.0 if name in ["omn", "sanctos", "diehell"] else -5.0
+
+
 func sound(name: String) -> void:
 	if muted or not sounds.has(name): return
 	if not _players.has(name):
 		var p := AudioStreamPlayer.new()
 		p.stream = sounds[name]
-		p.volume_db = -4
+		p.volume_db = loudness(name)
 		add_child(p)
 		_players[name] = p
 	_players[name].play()      # a sample restarts, it never stacks
@@ -485,23 +491,26 @@ func spawn_angel(at: Vector3) -> void:
 
 
 # Now and then one of them shouts, the likelier the more of them there are; wizards chant.
+# One voice at a time: when a wizard chants, whoever would have shouted that tick keeps quiet.
 func _update_voices(dt: float) -> void:
+	var wizards := enemies.filter(func(e): return e.kind == "magician" and e.visible)
+	var chant := every("chant", 3.0, dt) and wizards.size() > rand(6)
+	if chant:
+		# a wizard in the middle of something chants too, he just doesn't start the gesture again
+		var idle := wizards.filter(func(e): return e.stun <= 0 and e.state == "walk")
+		if not idle.is_empty(): idle[rand(idle.size())].shout(0.6)
+		sound("omn" if rand(2) else "sanctos")
 	if not player_alive(): return
 	if every("spear voice", 1.0, dt):
 		var en := _speaker("spearman", 16)
 		if en:
 			en.shout(0.48)
-			sound(["diehell", "gethim", "dontlet", "watchout", "surround"][rand(5)])
+			if not chant: sound(["diehell", "gethim", "dontlet", "watchout", "surround"][rand(5)])
 	if every("bow voice", 1.33, dt) and time > 15:
 		var en := _speaker("crossbowman", 16)
 		if en:
 			en.shout(0.24)
-			sound(["die", "hesmine", "hold"][rand(3)])
-	if every("chant", 3.0, dt):
-		var en := _speaker("magician", 6)
-		if en:
-			en.shout(0.6)
-			sound("omn" if rand(2) else "sanctos")
+			if not chant: sound(["die", "hesmine", "hold"][rand(3)])
 
 
 func _speaker(kind: String, chance_of: int) -> Enemy:

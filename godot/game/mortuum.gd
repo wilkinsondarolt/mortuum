@@ -1170,7 +1170,14 @@ func _update_enemies() -> void:
 # Now and then one of them stops to shout (the original's events 650, 651 and 658): spearmen
 # every second, crossbowmen every 1.33 s once 15 s have passed, wizards every 3 s, each the
 # likelier the more of them there are. A wizard's mutterings come with its casting gesture.
+# One voice at a time: when a wizard chants, whoever would have shouted that tick keeps quiet.
 func _voices() -> void:
+	var chant := every(3000) and count("magician") > rand(6)
+	if chant:
+		# a wizard in the middle of something chants too, he just doesn't start the gesture again
+		var idle := all("magician").filter(func(e): return e.stun == 0 and e.cast == 0 and not e.playing(12))
+		if not idle.is_empty(): idle[rand(idle.size())].force(12)
+		sound("omn" if rand(2) else "sanctos")
 	if body == null or dying: return
 	var pick := func(kind: String, chance_of: int) -> Ent:
 		var l := all(kind).filter(func(e): return e.stun == 0 and e.cast == 0 and not e.playing(12) and not e.playing(13))
@@ -1180,17 +1187,12 @@ func _voices() -> void:
 		var sp: Ent = pick.call("spearman", 16)
 		if sp:
 			sp.force(13); sp.stun = 6 * 80; sp.dir = random_dir_from_mask(self, FOUR_WAYS)
-			sound(["diehell", "gethim", "dontlet", "watchout", "surround"][rand(5)])
+			if not chant: sound(["diehell", "gethim", "dontlet", "watchout", "surround"][rand(5)])
 	if every(1330) and t > 15000:
 		var cb: Ent = pick.call("crossbowman", 16)
 		if cb:
 			cb.force(13); cb.stun = 3 * 80
-			sound(["die", "hesmine", "hold"][rand(3)])
-	if every(3000):
-		var mg: Ent = pick.call("magician", 6)
-		if mg:
-			mg.force(12)
-			sound("omn" if rand(2) else "sanctos")
+			if not chant: sound(["die", "hesmine", "hold"][rand(3)])
 
 
 # Spearmen wander, grow bolder as you come near, then charge.

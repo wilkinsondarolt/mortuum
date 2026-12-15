@@ -207,11 +207,18 @@ static func _wav(path: String) -> AudioStreamWAV:
 	return w
 
 
+# The wizards' chants and last word were recorded some 13 dB quieter than the explosions, which
+# buried them: they play louder, and everything else a little softer.
+static func loudness(name: String) -> float:
+	return 3.0 if name in ["omn", "sanctos", "diehell"] else -5.0
+
+
 func _play(name: String) -> void:
 	if not streams.has(name): return
 	if not players.has(name):
 		var p := AudioStreamPlayer.new()
 		p.stream = streams[name]
+		p.volume_db = loudness(name)
 		add_child(p)
 		players[name] = p
 	players[name].play()

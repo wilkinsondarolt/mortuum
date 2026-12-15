@@ -21,6 +21,7 @@ func _init() -> void:
 	_game_over_stars()
 	_run_while_dying()
 	_voices()
+	_chants_are_heard()
 	_death_to_game_over()
 	_level_keys()
 	_weapons_found()
@@ -298,6 +299,30 @@ func _voices() -> void:
 	var wiz := heard.has("omn") or heard.has("sanctos")
 	check(spear and bow and wiz and heard.has("last word: diehell"),
 		"spearmen, crossbowmen and wizards shout; a wizard dies saying diehell (%s)" % [[spear, bow, wiz]])
+
+
+# Six wizards chant every 3 s without fail, busy or not, and no shout talks over them.
+func _chants_are_heard() -> void:
+	var g := level(1)
+	g.muted = false
+	for k in ["spearman", "magician"]:
+		for e in g.all(k): e.dead = true
+	for i in 6:
+		g.add("magician", 100 + i * 80, 150).cast = 2
+	for i in 16: g.add("spearman", 100 + i * 30, 450)
+	var chants := 0
+	var over := 0
+	var shouts := 0
+	for i in 60:
+		g.t = 3000 * (i + 1) if i % 2 else 3000 * (i + 1) + 1000
+		for e in g.all("spearman"): e.stun = 0; e.force(1)
+		g.sounds.clear()
+		g._voices()
+		var chant := g.sounds.has("omn") or g.sounds.has("sanctos")
+		var shout := g.sounds.any(func(n): return n in ["diehell", "gethim", "dontlet", "watchout", "surround"])
+		chants += int(chant); shouts += int(shout); over += int(chant and shout)
+	check(chants == 30 and shouts == 30 and over == 0,
+		"busy wizards chant on time and nobody shouts over them (%d chants, %d shouts, %d at once)" % [chants, shouts, over])
 
 
 # After the body bursts, the game ends at the next 13 s mark of the level.

@@ -184,7 +184,7 @@ func play(name: String) -> void:
 	if not _players.has(name):
 		var p := AudioStreamPlayer.new()
 		p.stream = streams[name]
-		p.volume_db = -4
+		p.volume_db = World.loudness(name)
 		add_child(p)
 		_players[name] = p
 	_players[name].play()
