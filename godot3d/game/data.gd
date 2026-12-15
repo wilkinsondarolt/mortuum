@@ -46,6 +46,22 @@ func level_name(level: int) -> String:
 	return String(frame(level).name)
 
 
+# What the level announces when it begins, like "Level 1:  Cruentus' Tomb".
+func level_title(level: int) -> String:
+	for def in frame(level).objects:
+		if def != null and def.type == "text" and String(def.name).begins_with("Level"):
+			return String(def.text.paragraphs[0].text).replace("\r", "").replace("\n", " ").replace("  ", " ").strip_edges()
+	return "Level %d: %s" % [level, level_name(level)]
+
+
+# A little-endian number from an instance's 'extra' hex bytes.
+static func extra_le(inst: Dictionary, byte: int, size: int) -> int:
+	var ex := String(inst.extra)
+	var v := 0
+	for i in range(size - 1, -1, -1): v = (v << 8) | ex.substr((byte + i) * 2, 2).hex_to_int()
+	return v
+
+
 static func placed(inst: Dictionary) -> bool:
 	return String(inst.extra).substr(28, 4).hex_to_int() == 0xffff
 

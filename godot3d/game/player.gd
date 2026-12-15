@@ -106,7 +106,7 @@ func _physics_process(dt: float) -> void:
 	dash_cool = maxf(0, dash_cool - dt)
 
 	# --- facing: the body turns with the view; the turn adds to the swing ---
-	if not world.dying: rotation.y += c.turn
+	rotation.y += c.turn              # even while dying, you can still run about and swing
 	turn_vel = lerpf(turn_vel, c.turn / dt if dt > 0 else 0.0, 0.5)
 
 	# --- walking, jumping, dashing ---
@@ -152,7 +152,6 @@ func _physics_process(dt: float) -> void:
 	# Holding a button pushes the blade; heavier weapons start slower but hit harder.
 	var push: float = (14.0 + 2.0 * world.muscle - 2.0 * w.inertia) * 1.6
 	var dir := (1.0 if c.swing_left else 0.0) - (1.0 if c.swing_right else 0.0)
-	if world.dying: dir = 0
 	if dir != 0:
 		swing_vel += dir * push * dt * 4
 		swing_vel = clampf(swing_vel, -16, 16)

@@ -1,5 +1,5 @@
-# Everything drawn flat over the 3D view: the status panel, messages, and the title, help, pause
-# and game-over screens.
+# What is drawn flat over the 3D view during play: the status panel, messages, and the help and
+# pause screens. stage.gd draws the title and game-over screens.
 class_name Hud
 extends Control
 
@@ -26,6 +26,11 @@ func font(bold := false) -> Font:
 
 
 func text(t: String, pos: Vector2, size: int, color: Color, align := HORIZONTAL_ALIGNMENT_LEFT, bold := false) -> void:
+	label(self, t, pos, size, color, align, bold)
+
+
+# Text with a shadow, drawn on `on` (which must be drawing itself). pos.y is the baseline.
+func label(on: CanvasItem, t: String, pos: Vector2, size: int, color: Color, align := HORIZONTAL_ALIGNMENT_LEFT, bold := false) -> void:
 	var f := font(bold)
 	var x := pos.x
 	var w := -1.0
@@ -33,8 +38,8 @@ func text(t: String, pos: Vector2, size: int, color: Color, align := HORIZONTAL_
 		x -= 1000; w = 2000
 	elif align == HORIZONTAL_ALIGNMENT_RIGHT:
 		x -= 2000; w = 2000
-	draw_string(f, Vector2(x + 2, pos.y + 2), t, align, w, size, Color(0, 0, 0, color.a * 0.8))
-	draw_string(f, Vector2(x, pos.y), t, align, w, size, color)
+	on.draw_string(f, Vector2(x + 2, pos.y + 2), t, align, w, size, Color(0, 0, 0, color.a * 0.8))
+	on.draw_string(f, Vector2(x, pos.y), t, align, w, size, color)
 
 
 func bar(r: Rect2, frac: float, color: Color, back := Color(0, 0, 0, 0.55)) -> void:
@@ -45,24 +50,10 @@ func bar(r: Rect2, frac: float, color: Color, back := Color(0, 0, 0, 0.55)) -> v
 func _draw() -> void:
 	if main == null: return
 	var size := get_viewport_rect().size
-	match main.scene:
-		"title": _title(size)
-		"level": _level(size)
-		"over": _over(size)
+	if main.scene == "level": _level(size)
 	if main.error != "":
 		text(main.error, Vector2(size.x / 2, size.y / 2), 22, Color("#ff8080"), HORIZONTAL_ALIGNMENT_CENTER)
 	if main.help: _help(size)
-
-
-func _title(size: Vector2) -> void:
-	var c := size / 2
-	text("MORTUUM", Vector2(c.x, c.y - 120), 96, Color("#b01010"), HORIZONTAL_ALIGNMENT_CENTER, true)
-	text("in three dimensions", Vector2(c.x, c.y - 72), 24, Color("#c8b070"), HORIZONTAL_ALIGNMENT_CENTER)
-	var a := 0.65 + 0.35 * sin(Time.get_ticks_msec() / 300.0)
-	text("Press ENTER or click to enter the Mortuum", Vector2(c.x, c.y + 10), 28, Color("#ffd040", a), HORIZONTAL_ALIGNMENT_CENTER, true)
-	text("keys 1 – 0 start at levels 1 to 10      ·      F1 controls", Vector2(c.x, c.y + 50), 18, Color("#ffd0ff"), HORIZONTAL_ALIGNMENT_CENTER)
-	text("High score: %s" % _commas(main.high_score), Vector2(c.x, c.y + 85), 18, Color("#c0c0c0"), HORIZONTAL_ALIGNMENT_CENTER)
-	text("by Jason Kapalka, 1995 · reimagined", Vector2(c.x, size.y - 24), 14, Color("#8a7a5a"), HORIZONTAL_ALIGNMENT_CENTER)
 
 
 func _level(size: Vector2) -> void:
@@ -71,9 +62,10 @@ func _level(size: Vector2) -> void:
 	# crosshair
 	var c := size / 2
 	draw_circle(c, 2.5, Color(1, 0.9, 0.8, 0.7))
-	# top left: where and how well
-	text("Level %d: %s" % [w.level, w.data.level_name(w.level)], Vector2(20, 34), 22, Color("#ffe000"), HORIZONTAL_ALIGNMENT_LEFT, true)
-	text("Score %s      %d slain" % [_commas(w.score), w.kills], Vector2(20, 62), 18, Color("#e0e0e0"))
+	# top left: the score, and now and then the hourglass
+	text("Score %s" % _commas(w.score), Vector2(20, 34), 20, Color("#e0e0e0"), HORIZONTAL_ALIGNMENT_LEFT, true)
+	if w.hourglass > 1: _hourglass(w, Vector2(20, 50))
+	if w.level == 1: text("F1 for Help", Vector2(size.x - 20, 28), 18, Color("#ffff00"), HORIZONTAL_ALIGNMENT_RIGHT, true)
 	# bottom left: life, shield, souls
 	var x := 20.0
 	var y := size.y - 120
@@ -99,7 +91,7 @@ func _level(size: Vector2) -> void:
 	var dash_ready := w.player.dash_cool <= 0
 	text("Dash ready" if dash_ready else "Dash…", Vector2(size.x - 20, size.y - 22), 16, Color("#c0c0c0") if dash_ready else Color("#606060"), HORIZONTAL_ALIGNMENT_RIGHT)
 	if not w.powerup.is_empty():
-		text("%s  %ds" % [String(w.powerup.kind).to_upper(), ceili(w.powerup.until - w.time)], Vector2(size.x - 20, 34), 22, Color("#ffe000"), HORIZONTAL_ALIGNMENT_RIGHT, true)
+		text("%s  %ds" % [String(w.powerup.kind).to_upper(), ceili(w.powerup.until - w.time)], Vector2(size.x - 20, 58), 22, Color("#ffe000"), HORIZONTAL_ALIGNMENT_RIGHT, true)
 	# messages, the summoning, the end
 	for m in w.messages:
 		text(m.text, Vector2(c.x, c.y - 140), 40 if m.text.length() > 10 else 32, Color("#ffe000"), HORIZONTAL_ALIGNMENT_CENTER, true)
@@ -110,24 +102,22 @@ func _level(size: Vector2) -> void:
 		text("click or Esc to resume      ·      F1 controls", Vector2(c.x, c.y + 36), 18, Color("#cccccc"), HORIZONTAL_ALIGNMENT_CENTER)
 
 
-func _over(size: Vector2) -> void:
-	var c := size / 2
-	var y := c.y - 200
-	text("YOU WIN!" if main.won else "GAME OVER", Vector2(c.x, y), 72, Color("#ff2020"), HORIZONTAL_ALIGNMENT_CENTER, true)
-	text("Rank: " + main.rank, Vector2(c.x, y + 60), 24, Color("#00ff40"), HORIZONTAL_ALIGNMENT_CENTER, true)
-	text("You made it to level %d and killed %d of your puny foes..." % [main.last_level, main.kills], Vector2(c.x, y + 105), 20, Color("#00ffff"), HORIZONTAL_ALIGNMENT_CENTER)
-	for row in [["SCORE:", main.score, 160], ["+ CARNAGE BONUS:", main.bonus, 195], ["TOTAL SCORE:", main.total, 240]]:
-		text(row[0], Vector2(c.x - 200, y + row[2]), 22, Color("#00c000"), HORIZONTAL_ALIGNMENT_LEFT, true)
-		text(_commas(row[1]), Vector2(c.x + 200, y + row[2]), 22, Color("#ffff00"), HORIZONTAL_ALIGNMENT_RIGHT, true)
-	text("You got the new high score!" if main.new_high else "You didn't beat the high score of %s points!" % _commas(main.previous_high),
-		Vector2(c.x, y + 290), 20, Color("#00ffff"), HORIZONTAL_ALIGNMENT_CENTER)
-	if main.won:
-		text("Freed from the Mortuum at last, you swiftly devastate the living world.", Vector2(c.x, y + 340), 18, Color("#ff8080"), HORIZONTAL_ALIGNMENT_CENTER)
-	text("Press ENTER to continue", Vector2(c.x, size.y - 40), 22, Color("#ffff00"), HORIZONTAL_ALIGNMENT_CENTER, true)
+# The original's hourglass, 2 (full) to 12 (run out), at twice its size.
+func _hourglass(w: World, at: Vector2) -> void:
+	if _glass.is_empty():
+		for def in w.data.frame(1).objects:
+			if def == null or def.name != "hourglass": continue
+			for id in def.counter.frames:
+				var g: Dictionary = w.data.game.images[id]
+				_glass.append(ImageTexture.create_from_image(w.data.sheets[int(g.s)].get_region(Rect2i(int(g.x), int(g.y), int(g.w), int(g.h)))))
+	var tex: Texture2D = _glass[clampi(w.hourglass - 1, 0, _glass.size() - 1)]
+	draw_texture_rect(tex, Rect2(at, tex.get_size() * 2), false)
+
+var _glass: Array[Texture2D] = []
 
 
 func _help(size: Vector2) -> void:
-	var r := Rect2(size / 2 - Vector2(380, 290), Vector2(760, 580))
+	var r := Rect2(size / 2 - Vector2(380, 305), Vector2(760, 610))
 	draw_rect(r, Color(0, 0, 0, 0.88))
 	draw_rect(r, Color("#a00000"), false, 3)
 	text("MORTUUM", Vector2(size.x / 2, r.position.y + 50), 40, Color("#ff2020"), HORIZONTAL_ALIGNMENT_CENTER, true)
@@ -144,6 +134,7 @@ func _help(size: Vector2) -> void:
 		["Souls", "drift up from the slain; touch them to fill the pentagram"],
 		["Spells", "Dragon 1 · Lightning 11 · Apocalypse 40 · Gate 90 souls"],
 		["Gate", "the only way out: open one and step in while it glows"],
+		["Hourglass", "when it runs out, the angels come for you"],
 		["Potions", "show red (might), blue (shield), gold (hammer) in turn"],
 	]
 	for i in lines.size():

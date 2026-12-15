@@ -10,7 +10,8 @@ reverse engineers it so it can be played today, in two ways:
   a help screen, a saved high score, a level select and a skippable intro.
 - **`godot3d/`** reimagines the remake in 3D: a third-person skull in low-poly arenas built from
   each level's wall layout, with jump, dash and a weapon you can swap between hands. Spearmen
-  poke, crossbowmen shoot, magicians blink and cast, as in the original.
+  poke, crossbowmen shoot, magicians blink and cast, as in the original, and its title,
+  hourglass, gateway banner and game-over screen are the original's too.
 
 ## Running it
 
@@ -33,7 +34,8 @@ The 3D version:
 
     npm run remake3d                # mouse turns and swings, WASD moves, Space jumps,
                                     # Shift dashes, F swaps hands, Q/E spells, 1-3 or wheel weapons
-    npm run test3d                  # headless checks: blade kills, pokes, bolts vs jump and dash
+    npm run remake3d -- --demo --level 1     # watch a simple bot play
+    npm run test3d                  # headless checks: combat, title menu, game over, the bot...
 
 You can also open `godot/` in the Godot editor. The remake reads `web/data/` from next to the
 project; `--data DIR` or `MORTUUM_DATA` point it elsewhere.
@@ -84,5 +86,5 @@ Download it from https://www.old-games.com/download/10419/mortuum ("Easy Setup",
   run it without a window; `view.gd` draws it, plays the sounds and reads the keyboard;
   `data.gd` loads `web/data/` and packs the collision masks.
 - `godot3d/game/`: the 3D version. `arena.gd` turns a level's obstacles into walls,
-  `models.gd` builds every model from primitives, `world.gd` holds the rules, `player.gd` and
-  `enemy.gd` the bodies, `bot.gd` plays the `--demo`.
+  `models.gd` builds every model from primitives, `world.gd` holds the rules, `stage.gd` the
+  title and game-over screens, `player.gd` and `enemy.gd` the bodies, `bot.gd` plays the `--demo`.

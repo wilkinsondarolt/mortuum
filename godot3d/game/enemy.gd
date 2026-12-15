@@ -32,6 +32,7 @@ var poked := false
 var target_at := Vector3.ZERO
 var model: Node3D
 var flash := 0.0
+var shouting := 0.0             # seconds left of a shout (or a wizard's chant)
 var _timers := {}
 
 
@@ -43,6 +44,7 @@ func setup(w, k: String) -> void:
 	shape.radius = s.radius
 	shape.height = 1.8
 	var cs := CollisionShape3D.new()
+	cs.name = "CollisionShape3D"         # _magician switches it off while it blinks
 	cs.shape = shape
 	cs.position.y = 0.9
 	add_child(cs)
@@ -54,6 +56,12 @@ func setup(w, k: String) -> void:
 	collision_layer = 2
 	collision_mask = 1 | 2
 	heading = _four_ways() if k != "spearman" else _eight_ways()
+
+
+# Stop and yell; wizards go on walking and their staff glows.
+func shout(secs: float) -> void:
+	shouting = secs
+	if kind != "magician": heading = _four_ways()
 
 
 func _rand(n: int) -> int: return world.rand(n)
@@ -90,11 +98,14 @@ func _physics_process(dt: float) -> void:
 	if world == null or not world.playing(): return
 	hit_cool = maxf(0, hit_cool - dt)
 	flash = maxf(0, flash - dt)
+	shouting = maxf(0, shouting - dt)
+	model.scale.y = 1.0 + 0.12 * absf(sin(shouting * 14)) if kind != "magician" else 1.0
 	var walk := Vector3.ZERO
 	if stun > 0:
 		stun -= dt
 		if stun <= 0 and state != "blink": state = "walk"
 		model.rotation.x = -0.35 * minf(1.0, stun * 2)   # reeling
+	elif shouting > 0 and kind != "magician": model.rotation.x = 0.12
 	else:
 		model.rotation.x = 0
 		walk = call("_" + kind, dt)
@@ -220,6 +231,7 @@ func _magician(dt: float) -> Vector3:
 			if cast_kind == 2: world.shoot("spell", from, (aim - from).normalized(), 10.0, self)
 			else: world.shoot("spell2", from, (aim - from).normalized(), 8.0, self)
 		return Vector3.ZERO
+	orb.scale = Vector3.ONE * (1.0 + absf(sin(shouting * 10)))
 	if every("power", 1.0, dt): charge += _rand(10)
 	if every("turn", 3.0, dt) and _rand(3) == 0: heading = _four_ways()
 	if world.dying or not world.player_alive(): return heading * s.speed

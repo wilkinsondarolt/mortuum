@@ -59,6 +59,7 @@ var gone := -1.0
 var leaving := -1.0
 var victory := false
 var messages: Array = []             # [{ text, until }]
+var hourglass := 1                   # 1 shows nothing, 2-12 how far the sand has run
 
 var enemies: Array[Enemy] = []
 var shots: Array = []                # [{ node, kind, vel, from_player, life }]
@@ -109,7 +110,7 @@ func start(game_data: GameData, lvl: int, carried: Dictionary, streams: Dictiona
 	for a in data.actives(level):
 		if a[0] == "magician": spawn_enemy("magician", Vector3(a[1].x, 0.1, a[1].z))
 	sound("breathe")
-	message(data.level_name(level), 5)
+	message(data.level_title(level), 8)
 
 
 func playing() -> bool:
@@ -147,6 +148,11 @@ func every(name: String, secs: float, dt: float) -> bool:
 	return false
 
 
+# Did the level's clock just pass a whole multiple of `secs`?
+func mark(secs: float, dt: float) -> bool:
+	return floori(time / secs) != floori((time - dt) / secs)
+
+
 func sound(name: String) -> void:
 	if muted or not sounds.has(name): return
 	if not _players.has(name):
@@ -164,12 +170,16 @@ func _physics_process(dt: float) -> void:
 	if not playing(): return
 	time += dt
 	messages = messages.filter(func(m): return m.until > time)
+	# every 10 s the hourglass shows briefly, until it runs out at about 300 s and stays
+	if mark(10, dt): hourglass = mini(12, 2 + int(time / 30))
+	if hourglass > 1 and mark(3, dt) and time < 301: hourglass = 1
 	_update_intro(dt)
 	if player.visible:
 		_update_blade()
 		_update_spells(dt)
 		_update_health(dt)
 	_update_spawning(dt)
+	_update_voices(dt)
 	_update_shots(dt)
 	_update_pickups(dt)
 	_update_angels(dt)
@@ -202,7 +212,7 @@ static func _seg_dist(p: Vector2, a: Vector2, b: Vector2) -> Array:   # [distanc
 
 
 func _update_blade() -> void:
-	if dying > 0 or leaving >= 0: return
+	if leaving >= 0: return           # dying, you can still run about and swing
 	var b := player.blade()
 	var hilt: Vector3 = b[0]
 	var tip: Vector3 = b[1]
@@ -222,7 +232,7 @@ func _update_blade() -> void:
 		if s.kind == "bolt" and absf(spin) > 8 and _seg_dist(Vector2(s.node.position.x, s.node.position.z), a2, b2)[0] < 0.35 \
 				and absf(s.node.position.y - hilt.y) < 0.6:
 			s.life = 0
-			sound("ball8")
+			sound("click3")
 			spark(s.node.position)
 	for a in angels:
 		if not a.slain and absf(spin) > 5 and _seg_dist(Vector2(a.node.position.x, a.node.position.z), a2, b2)[0] < 0.6:
@@ -257,7 +267,7 @@ func kill(en: Enemy, how := "blade") -> void:
 	enemies.erase(en)
 	score += en.s.score
 	kills += 1
-	sound(["aiiee", "damn", "glack", "uff", "koff", "screech"][rand(6)])
+	sound("diehell" if en.kind == "magician" else ["aiiee", "damn", "glack", "uff", "koff", "screech"][rand(6)])
 	blood(en.global_position + Vector3(0, 1, 0), 200)
 	puff(en.global_position + Vector3(0, 0.9, 0), Color("#802010"), 0.9)
 	if how != "apocalypse": drop("soul", en.global_position + Vector3(0, 1.2, 0))
@@ -449,6 +459,32 @@ func _update_spawning(dt: float) -> void:
 		sound("wingflap")
 
 
+# Now and then one of them shouts, the likelier the more of them there are; wizards chant.
+func _update_voices(dt: float) -> void:
+	if not player_alive(): return
+	if every("spear voice", 1.0, dt):
+		var en := _speaker("spearman", 16)
+		if en:
+			en.shout(0.48)
+			sound(["diehell", "gethim", "dontlet", "watchout", "surround"][rand(5)])
+	if every("bow voice", 1.33, dt) and time > 15:
+		var en := _speaker("crossbowman", 16)
+		if en:
+			en.shout(0.24)
+			sound(["die", "hesmine", "hold"][rand(3)])
+	if every("chant", 3.0, dt):
+		var en := _speaker("magician", 6)
+		if en:
+			en.shout(0.6)
+			sound("omn" if rand(2) else "sanctos")
+
+
+func _speaker(kind: String, chance_of: int) -> Enemy:
+	var free := enemies.filter(func(e): return e.kind == kind and e.visible and e.stun <= 0 and e.state == "walk" and e.shouting <= 0)
+	if free.is_empty() or _count_kind(kind) <= rand(chance_of): return null
+	return free[rand(free.size())]
+
+
 func _count_kind(k: String) -> int:
 	var n := 0
 	for en in enemies:
@@ -626,7 +662,7 @@ func _update_gateways(dt: float) -> void:
 		n.get_node("Ring").rotation.y += dt * 3
 		if leaving < 0 and player_alive() and _near_player(n.position, 1.3):
 			leaving = time
-			message("ENTERING GATEWAY...", 10)
+			messages.clear()                 # stage.gd draws "ENTERING GATEWAY..."
 			sound("cannon2")
 			puff(n.position + Vector3(0, 1, 0), Color("#ff30ff"), 1.5)
 			player.visible = false
@@ -636,14 +672,15 @@ func _update_gateways(dt: float) -> void:
 			gateways.erase(g); n.queue_free()
 
 
-func _update_ending(_dt: float) -> void:
+func _update_ending(dt: float) -> void:
 	if leaving >= 0 and time - leaving > 2:
 		leaving = -100
 		if not powerup.is_empty() and powerup.kind == "might": muscle = powerup.saved
 		if level >= 10: finished.emit(true)
 		else: next_level.emit(level + 1)
 		return
-	if gone >= 0 and time - gone > 4:
+	# the game ends at the next 13 s mark of the level after the body bursts
+	if gone >= 0 and time > gone and mark(13, dt):
 		gone = -100
 		finished.emit(false)
 	# the last level has no doors: kill the three wizards and a gateway opens home

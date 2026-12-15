@@ -21,6 +21,8 @@ var streams := {}
 var scene := "title"
 var world: World
 var hud: Hud
+var stage: Stage                    # the title and game-over screens
+var quitting := false
 var error := ""
 var help := false
 var muted := false
@@ -38,9 +40,11 @@ var bonus := 0
 var total := 0
 var last_level := 1
 var rank := ""
+var rank_paragraph := 0             # which of the original's rank texts that is
 var new_high := false
 var previous_high := 0
 
+var _players := {}
 var _turn := 0.0
 var _pitch := 0.0
 var _title_cam: Camera3D
@@ -56,6 +60,9 @@ func _ready() -> void:
 	var layer := CanvasLayer.new()
 	layer.layer = 10
 	add_child(layer)
+	stage = Stage.new()
+	stage.main = self
+	layer.add_child(stage)
 	layer.add_child(hud)
 	var dir := GameData.find_dir()
 	if dir == "":
@@ -108,6 +115,7 @@ func _show_title() -> void:
 	_capture(false)
 	if data == null: return
 	# behind the title, the first crypt slowly turns
+	_clear_title()
 	var a := Arena.new()
 	add_child(a)
 	a.build(data, 1)
@@ -115,6 +123,7 @@ func _show_title() -> void:
 	_title_cam = Camera3D.new()
 	a.add_child(_title_cam)
 	_title_cam.current = true
+	stage.open_title()
 
 
 func _clear_title() -> void:
@@ -125,6 +134,7 @@ func _clear_title() -> void:
 
 func new_game(level := 1) -> void:
 	_clear_title()
+	stage.close()
 	_start_level(level, { score = 0, kills = 0, muscle = 1, soul = 0 })
 
 
@@ -155,31 +165,41 @@ func _game_over(did_win: bool) -> void:
 	new_high = total > high_score
 	if new_high:
 		high_score = total
-		var f := FileAccess.open(HIGH_SCORE_FILE, FileAccess.WRITE)
-		if f: f.store_string(str(total))
-	for r in RANKS:
-		if total > r[0]:
-			rank = r[1]; break
+		if not scripted and not demo:      # tests and the bot leave the player's record alone
+			var f := FileAccess.open(HIGH_SCORE_FILE, FileAccess.WRITE)
+			if f: f.store_string(str(total))
+	for i in RANKS.size():
+		if total > RANKS[i][0]:
+			rank = RANKS[i][1]; rank_paragraph = RANKS.size() - 1 - i; break
 	world.queue_free()
 	world = null
 	scene = "over"
-	_show_title_backdrop()
-
-
-func _show_title_backdrop() -> void:
 	_capture(false)
-	var a := Arena.new()
-	add_child(a)
-	a.build(data, 1)
-	_title_arena = a
-	_title_cam = Camera3D.new()
-	a.add_child(_title_cam)
-	_title_cam.current = true
+	stage.open_over()
+
+
+# A sound outside the levels: the title's and the game-over screen's.
+func play(name: String) -> void:
+	if muted or not streams.has(name): return
+	if not _players.has(name):
+		var p := AudioStreamPlayer.new()
+		p.stream = streams[name]
+		p.volume_db = -4
+		add_child(p)
+		_players[name] = p
+	_players[name].play()
+
+
+func quit() -> void:
+	quitting = true
+	if not scripted: get_tree().quit()
 
 
 func _capture(on: bool) -> void:
 	if DisplayServer.get_name() == "headless": return
-	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED if on else Input.MOUSE_MODE_VISIBLE
+	# on the title the spiky ball is the pointer
+	var off := Input.MOUSE_MODE_HIDDEN if scene == "title" and _shot == "" else Input.MOUSE_MODE_VISIBLE
+	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED if on else off
 
 
 # --- input ---
@@ -202,26 +222,36 @@ func _unhandled_input(event: InputEvent) -> void:
 					_capture(not world.paused and not demo)
 				return
 		if scene == "title":
-			if event.physical_keycode in [KEY_ENTER, KEY_KP_ENTER, KEY_SPACE]: new_game(1)
-			elif event.physical_keycode >= KEY_0 and event.physical_keycode <= KEY_9:
-				var n: int = event.physical_keycode - KEY_0
-				new_game(10 if n == 0 else n)
-		elif scene == "over" and event.physical_keycode in [KEY_ENTER, KEY_KP_ENTER]:
-			_clear_title()
+			match event.physical_keycode:
+				KEY_ENTER, KEY_KP_ENTER, KEY_SPACE: _enter(1)
+				KEY_3: _enter(3)            # only 3 and 5 jump ahead, as in the original
+				KEY_5: _enter(5)
+				KEY_S: stage.start_soon()
+				KEY_Q: quit()
+		elif scene == "over" and stage.t > 1000 and event.physical_keycode in [KEY_ENTER, KEY_KP_ENTER, KEY_SPACE]:
 			_show_title()
 	elif event is InputEventMouseButton and event.pressed:
 		if help:
 			help = false; return
-		if scene == "title" and event.button_index == MOUSE_BUTTON_LEFT: new_game(1)
+		if scene == "title" and event.button_index == MOUSE_BUTTON_LEFT:
+			stage.mouse = stage.to_stage(event.position)
+			stage.click(stage.mouse)
 		elif scene == "level" and world:
 			if world.paused:
 				world.paused = false
 				_capture(not demo)
 			elif event.button_index == MOUSE_BUTTON_WHEEL_UP: world.choose_weapon(world.weapon + 1)
 			elif event.button_index == MOUSE_BUTTON_WHEEL_DOWN: world.choose_weapon(world.weapon - 1)
+	elif event is InputEventMouseMotion and scene == "title": stage.mouse = stage.to_stage(event.position)
 	elif event is InputEventMouseMotion and scene == "level" and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
 		_turn -= event.relative.x * MOUSE_SENS
 		_pitch -= event.relative.y * MOUSE_SENS
+
+
+func _enter(level: int) -> void:
+	if data == null: return
+	play("foghorn")
+	new_game(level)
 
 
 func _notification(what: int) -> void:
