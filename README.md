@@ -15,7 +15,7 @@ reverse engineers it so it can be played today, in three ways:
 
 ## Running it
 
-You need the original game first (see below). Then:
+You need the [original game](#getting-the-original) first. Then:
 
     npm install
     npm run export      # writes web/data/ (game.json, image atlas, sounds), which every version reads
@@ -42,7 +42,7 @@ You can also open `godot/` in the Godot editor. The remake reads `web/data/` fro
 project; `--data DIR` or `MORTUUM_DATA` point it elsewhere.
 
 To play the original in DOSBox-X instead (`brew install dosbox-x`), run
-`tools/play-original.sh`.
+`tools/play-original.sh`. It needs the [download with Windows 3.1](#with-windows-31-for-dosbox-x).
 
 ## An AI that learns to play
 
@@ -61,14 +61,29 @@ rest are replaced by mixed and mutated copies of good ones.
 
 ## Getting the original
 
-Download it from https://www.old-games.com/download/10419/mortuum ("Easy Setup", 19.1 MB) into
-`original/download/`, then:
+The game is on the Internet Archive: https://archive.org/details/MORTUUM (1.1 MB). This is all
+you need for the browser player and both remakes:
+
+    mkdir -p original/download original/drive_c
+    curl -L -o original/download/MORTUUM.zip https://archive.org/download/MORTUUM/MORTUUM.zip
+    unzip original/download/MORTUUM.zip -d original/drive_c
+
+That puts `MORT10.GAM` and the rest in `original/drive_c/MORTUUM`, where `npm run export` looks
+for them. To also dump the art and sounds as PNG and WAV files:
+
+    python3 tools/extract.py original/drive_c/MORTUUM original/assets
+
+### With Windows 3.1, for DOSBox-X
+
+`tools/play-original.sh` also needs Windows 3.1, which the archive.org copy does not include.
+For that, download https://www.old-games.com/download/10419/mortuum ("Easy Setup", 19.1 MB) into
+`original/download/`. It has the same game files, so it can replace the download above:
 
     7zz x -ooriginal/extracted "original/download/Mortuum (1995).exe"
-    cp -R "original/extracted/Mortuum (1995)/games/Mortuum" original/drive_c
+    mkdir -p original/drive_c
+    cp -R "original/extracted/Mortuum (1995)/games/Mortuum/." original/drive_c
     # Windows is set to 640x480; the game wants 800x600:
     perl -pi -e 's/^screen-size=640/screen-size=800/' original/drive_c/WINDOWS/SYSTEM.INI
-    python3 tools/extract.py original/drive_c/MORTUUM original/assets
 
 `original/` and `web/data/` are git-ignored. The game's files are not part of this repository.
 
