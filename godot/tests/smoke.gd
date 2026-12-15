@@ -22,6 +22,8 @@ func _init() -> void:
 	_run_while_dying()
 	_voices()
 	_chants_are_heard()
+	_summoning()
+	_bumping_into_enemies()
 	_death_to_game_over()
 	_level_keys()
 	_weapons_found()
@@ -97,9 +99,9 @@ func _corners() -> void:
 # Times kept on the level clock must not survive into the next level, whose clock starts at 0.
 func _timers_reset() -> void:
 	var g := level(1)
-	g.knock_back(0, 400)
 	g.t = 150000
-	g.knock_back(0, 400)
+	g.recoil(true)
+	g.glow()
 	g.start_level(2)
 	check(g.controls_back == 0 and g.glow_until == 0, "a new level clears the knock-back and glow timers")
 
@@ -299,6 +301,59 @@ func _voices() -> void:
 	var wiz := heard.has("omn") or heard.has("sanctos")
 	check(spear and bow and wiz and heard.has("last word: diehell"),
 		"spearmen, crossbowmen and wizards shout; a wizard dies saying diehell (%s)" % [[spear, bow, wiz]])
+
+
+# The body's arrival, as the original's events 194-209 and 645 play it.
+func _summoning() -> void:
+	var g := Mortuum.new(data)
+	g.persist = false
+	g.rng.seed = 1
+	g.new_game(1)
+	var rings := 0
+	var sparks_ok := true
+	var piled := 0
+	var body_at := 0
+	var sword_at := 0
+	while g.t < 13000:
+		g.sounds.clear()
+		g.update()
+		if g.sounds.has("phantom3"):
+			rings += 1
+			sparks_ok = sparks_ok and g.all("flash").filter(func(f): return f.born == g.t).size() == 10
+		if g.t == 8000: piled = g.count("pentaflash")
+		if g.body and not body_at: body_at = g.t
+		if g.sword and not g.sword.hidden and not sword_at: sword_at = g.t
+	check(piled == 8 and rings == 20 and sparks_ok, "eight flashes pile up, then 20 rings of ten sparks (%d, %d)" % [piled, rings])
+	check(sword_at - body_at == 200, "the body comes first, its sword and skull 0.2 s later (%d, %d)" % [body_at, sword_at])
+	var kinds := g.ents.slice(0, 3).map(func(e): return e.kind)
+	check(kinds == ["sword", "body", "skull"], "the player is drawn under everything else %s" % str(kinds))
+
+
+# What running into each kind of enemy, and being hit, does to you.
+func _bumping_into_enemies() -> void:
+	var got := {}
+	for kind in ["spearman", "crossbowman", "magician", "stab", "bolt", "standing"]:
+		var g := level(1)
+		for k in Mortuum.FOES + ["nascent"]:
+			for e in g.all(k): e.dead = true
+		var b := g.body
+		b.x = 350; b.y = 300; b.dir = 0; b.reverse = false
+		b.speed = 0.0 if kind == "standing" else 20.0
+		var speed0 := b.speed
+		if kind in ["bolt", "standing"]: g.hurt(1)
+		else:
+			var e := g.add("spearman" if kind == "stab" else kind, 360, 300)
+			g.init_enemy(e)
+			e.dir = 16; e.speed = 0
+			if kind == "stab": e.force(12); g._spearman(e, b)
+			else: g._bump(e, b, e.x, e.y)
+		got[kind] = "stop" if b.speed == 0 and speed0 > 0 else ("back" if b.bouncing else "nothing")
+		if kind == "bolt":
+			g.controls_back = 0
+			for i in 25: step(g, ["ArrowUp"] if i > 18 else [], 1)
+			check(b.x < 345 and g.controls_back == 0, "a bolt sends you back and leaves you the controls (to x = %.0f)" % b.x)
+	check(got == { spearman = "stop", crossbowman = "nothing", magician = "back", stab = "stop", bolt = "back", standing = "nothing" },
+		"spearmen stop you, wizards and bolts throw you back, crossbowmen don't slow you %s" % str(got))
 
 
 # Six wizards chant every 3 s without fail, busy or not, and no shout talks over them.

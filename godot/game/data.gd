@@ -16,6 +16,8 @@ class Img:
 	var h: int
 	var hx: int
 	var hy: int
+	var ax: int                     # the action point, where shots leave from
+	var ay: int
 	var words: int                  # ints per mask row
 	var rows: PackedInt64Array      # h * words, empty until first needed
 
@@ -58,6 +60,7 @@ func _init(data_dir: String) -> void:
 		im.id = id
 		im.s = int(g.s); im.x = int(g.x); im.y = int(g.y); im.w = int(g.w); im.h = int(g.h)
 		im.hx = int(g.hx); im.hy = int(g.hy)
+		im.ax = int(g.ax); im.ay = int(g.ay)
 		im.words = (im.w + 31) >> 5
 		images[id] = im
 	for fr in game.frames:

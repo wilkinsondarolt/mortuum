@@ -43,6 +43,7 @@ var opened := false                 # gateway
 var rot := 0
 var reverse := false
 var held := false
+var bouncing := false               # going back the way it came until it has braked to a stop
 
 # where the current image sits, filled in by box()
 var bi: GameData.Img

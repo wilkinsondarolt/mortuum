@@ -260,7 +260,6 @@ func start_level(lvl: int) -> void:
 	body = null
 	sword = null
 	skull = null
-	sound("breathe")
 
 
 func game_over(did_win: bool) -> void:
@@ -340,7 +339,9 @@ func blast(x: float, y: float) -> Ent: return fx("Explosion 3", x, y)
 
 
 func shoot(from: Ent, name: String, spd: float, d = null) -> Ent:
-	var p := add(name, from.x, from.y)
+	var at := Vector2(from.x, from.y)     # from the crossbow's tip, the staff... not the middle
+	if from.box(): at += Vector2(from.bi.ax - from.bi.hx, from.bi.ay - from.bi.hy)
+	var p := add(name, at.x, at.y)
 	if p == null: return null
 	p.dir = wrap32(from.dir if d == null else d)
 	p.speed = spd
@@ -666,6 +667,9 @@ func _update_level() -> void:
 	if hourglass > 1 and every(3000) and t < rules.glass_until: hourglass = 1
 	if t == 181000: sound("gethim")       # the angels are near (the event calls it "ominous")
 	_update_intro()
+	# the summoning leaves you weak; you recover during the first seconds, even before you appear
+	if t > 3000 and t < 17000 and every(1500) and life > 1 and not dying:
+		life -= 1; blast(771, 212)
 	if body:
 		_update_player()
 		_update_sword()
@@ -684,17 +688,22 @@ func _update_level() -> void:
 	_update_ending()
 
 
-# The player is summoned in the middle of the arena: eight heartbeats, then a flash.
+# The player is summoned in the middle of the arena: eight heartbeats whose flashes pile up, rings
+# of sparks, then a blast and the body; its sword and skull come with the last sparks.
 func _update_intro() -> void:
-	if intro >= 0: return
+	if intro >= 0:
+		if sword and sword.hidden and not leaving and every(200):
+			sword.hidden = false; skull.hidden = false
+			_spark_ring()
+		return
 	if hit("Enter") and intro < -1: intro = -1
 	if intro < -20 and every(1000):
 		intro += 10
 		fx("pentaflash", START.x, START.y)
 		sound("breathe")
-	elif intro >= -20 and intro < -1 and every(200):
+	if intro >= -20 and intro < -1 and every(200):
 		intro += 1
-		for p in [[350, 279], [370, 295], [368, 317], [332, 317], [330, 295]]: fx("flash", p[0], p[1])
+		_spark_ring()
 		if intro == -5:
 			for p in [[350, 263], [388, 290], [373, 326], [328, 329], [317, 292]]: fx("pentaflash", p[0], p[1])
 	if intro == -1:
@@ -703,12 +712,22 @@ func _update_intro() -> void:
 		body = add("body", START.x, START.y)
 		sword = add("sword", START.x, START.y)
 		skull = add("skull", START.x, START.y)
+		sword.hidden = true; skull.hidden = true
+		# the level places these three before anything else, so all the rest is drawn over them
+		ents.resize(ents.size() - 3)
+		ents = [sword, body, skull] as Array[Ent] + ents
 		body.dir = 8; body.speed = 0
 		sword.speed = 0; skull.speed = 0
 		body.rot = 0; body.reverse = false
 		for p in [[349, 262], [389, 293], [375, 329], [330, 331], [316, 295], [351, 300]]: explode(p[0], p[1])
 		blast(350, 300)
 		sound("cannon2")
+
+
+func _spark_ring() -> void:
+	for p in [[350, 279], [370, 295], [368, 317], [332, 317], [330, 295], [344, 295], [356, 295], [359, 302], [350, 307], [341, 303]]:
+		fx("flash", p[0], p[1])
+	sound("phantom3")
 
 
 # Race-car steering: up pushes, down brakes then reverses, left/right turn.
@@ -725,7 +744,8 @@ func _update_player() -> void:
 		up = false; dn = false
 	var forward := dn if b.reverse else up
 	var back := up if b.reverse else dn
-	if back:
+	if b.bouncing: b.speed = max(0.0, b.speed - accel(int(mv.decel)))
+	elif back:
 		if b.speed == 0 and not b.held:
 			b.reverse = not b.reverse; b.speed = accel(int(mv.accel))
 		else: b.speed = max(0.0, b.speed - accel(int(mv.decel)))
@@ -736,11 +756,12 @@ func _update_player() -> void:
 		while b.rot > 100:
 			b.rot -= 100
 			b.dir = wrap32(b.dir + (1 if left else -1))
-	if every(100) and b.speed > 0: b.speed -= 1
+	if every(100) and b.speed > 0: b.speed = maxf(0, b.speed - 1)
+	if every(300) and b.bouncing: b.speed = 0
 	if b.speed > 0:
 		var ox := b.x
 		var oy := b.y
-		var s := -1.0 if b.reverse else 1.0
+		var s := -1.0 if b.reverse != b.bouncing else 1.0
 		b.x += s * COS[b.dir] * b.speed / 8
 		b.y += s * SIN[b.dir] * b.speed / 8
 		# Turning swaps in a rotated image whose mask can reach into a wall, so the body may already
@@ -752,8 +773,12 @@ func _update_player() -> void:
 		var was_door := any_door_touches(b)
 		var before := wall_overlap(b) if now else 0
 		b.x = nx; b.y = ny
-		if now > before or (not was_door and any_door_touches(b)):
-			b.x = ox; b.y = oy; b.speed = 0
+		var at_door := not was_door and any_door_touches(b)
+		if now > before or at_door:
+			b.x = ox; b.y = oy
+			if at_door and not b.bouncing: b.bouncing = true      # walls stop you, doors throw you back
+			else: b.speed = 0
+	if b.speed <= 0: b.bouncing = false
 	unstick(b, 6)
 	# turning while swinging adds force to the blow
 	if left and every(80) and turn_power < 10: turn_power += 1
@@ -761,11 +786,18 @@ func _update_player() -> void:
 	if every(200): turn_power -= signi(turn_power)
 
 
-func knock_back(d: float, ms := 400) -> void:
-	body.speed = max(body.speed, 6.0)
-	body.reverse = false
-	body.dir = wrap32(d)
-	controls_back = t + ms
+# A hit sends you back the way you came, as fast as you were going, until you have braked to a
+# stop. Standing still, you stay where you are. It takes your controls only when `dazed`, until the
+# clock's next 0.4 s.
+func recoil(dazed := false) -> void:
+	if body.speed > 0: body.bouncing = true
+	if dazed: controls_back = maxi(controls_back, (t / 400 + 1) * 400)
+
+
+# Is the body on its way towards this thing?
+func _heading_for(o: Ent) -> bool:
+	var s := -1.0 if body.reverse != body.bouncing else 1.0
+	return body.speed > 0 and s * (COS[body.dir] * (o.x - body.x) + SIN[body.dir] * (o.y - body.y)) > 0
 
 
 func weapon_stats() -> Dictionary:
@@ -858,10 +890,10 @@ func _strike(en: Ent, q: bool, e: bool, w: Dictionary) -> void:
 func _wound(en: Ent, damage: int, d: int, crush: int) -> void:
 	var k: Dictionary = rules[en.kind]
 	if damage <= k.tough:
-		# glances off: both recoil
+		# glances off: both recoil (but crossbowmen don't push you back until level 3)
 		en.stun = max(en.stun, 3 * k.stun_tick)
 		bounce(en)
-		knock_back(body.dir + 16)
+		if en.kind != "crossbowman" or level > 2: recoil(en.kind == "magician" or level < 3)
 		return
 	en.wounds += damage - k.soak
 	en.stun = damage / k.stun_per * k.stun_tick
@@ -952,9 +984,9 @@ func glow() -> void:
 
 # --- health: damage counts up to 6; the shield soaks blows and grows back ---
 
-func hurt(amount: int, from = null) -> void:
+func hurt(amount: int) -> void:
 	if body == null or dying or intro < 0 or leaving: return
-	if from != null: knock_back(from)
+	recoil()
 	if shield == 5:
 		sound("aahh"); fx("pentaflash", skull.x, skull.y); return
 	if shield > 1:
@@ -973,9 +1005,6 @@ func hurt(amount: int, from = null) -> void:
 func _update_health() -> void:
 	if dying:
 		_update_death(); return
-	# the summoning leaves you weak; you recover during the first seconds
-	if t > 3000 and t < 17000 and every(1500) and life > 1:
-		life -= 1; blast(771, 212)
 	# souls heal you, ten at a time
 	if t > 31000 and every(8000) and life > 1 and soul > 9:
 		soul -= 10; life -= 1; sound("breathe")
@@ -1091,8 +1120,8 @@ func _update_angels() -> void:
 
 func _spawn(doors: Array[Ent], kind: String) -> void:
 	var d := doors[rand(doors.size())]
-	d.force(12)
 	var n := shoot(d, "nascent", 9)
+	d.force(12)
 	if n:
 		n.becomes = kind; n.decel = 0
 	sound("whizz2")
@@ -1102,7 +1131,7 @@ func _update_enemies() -> void:
 	var b := body
 	for n in all("nascent"):
 		n.glide()
-		var inside: bool = n.x > SPAWN_ZONE.x1 + 20 and n.x < SPAWN_ZONE.x2 - 20 and n.y > SPAWN_ZONE.y1 + 20 and n.y < SPAWN_ZONE.y2 - 20
+		var inside: bool = n.x >= SPAWN_ZONE.x1 and n.x <= SPAWN_ZONE.x2 and n.y >= SPAWN_ZONE.y1 and n.y <= SPAWN_ZONE.y2
 		if inside:
 			n.dead = true
 			var e := add(n.becomes, n.x, n.y)
@@ -1132,9 +1161,7 @@ func _update_enemies() -> void:
 			if other != en and touch(en, other):
 				push(en, other); break
 		if b and touch(en, b) and not (en.kind == "spearman" and en.playing(12)):
-			en.x = ox; en.y = oy
-			bounce(en)
-			b.speed = 0
+			_bump(en, b, ox, oy)
 		unstick(en)
 	_voices()
 	for tp in all("teleporter"):
@@ -1163,8 +1190,19 @@ func _update_enemies() -> void:
 			a.look_at_point(b.x, b.y); sound("wingflap")
 		if not a.slain and not a.struck and b and touch(a, b):
 			a.struck = true
-			hurt(2, dir_to(a.x, a.y, b.x, b.y))
+			hurt(2)
 		if t - a.born > 3000 and outside(a): a.dead = true
+
+
+# You and an enemy walk into each other: it turns back. A spearman stops you, a wizard throws you
+# back, and a crossbowman doesn't slow you at all (the original's events 252, 349 and 462).
+func _bump(en: Ent, b: Ent, ox: float, oy: float) -> void:
+	if COS[en.dir] * (b.x - en.x) + SIN[en.dir] * (b.y - en.y) > 0:
+		en.x = ox; en.y = oy
+		bounce(en)
+	if not _heading_for(en): return          # you can always back away
+	if en.kind == "spearman": b.speed = 0
+	elif en.kind == "magician": recoil()
 
 
 # Now and then one of them stops to shout (the original's events 650, 651 and 658): spearmen
@@ -1214,7 +1252,8 @@ func _spearman(en: Ent, b: Ent) -> void:
 	if en.playing(12) and every(250): en.look_at_point(b.x, b.y)
 	if en.playing(12) and touch(en, b):
 		sound("hit1")
-		hurt(1, dir_to(en.x, en.y, b.x, b.y))
+		hurt(1)
+		b.speed = 0                          # a spearman stops you dead
 		en.dir = (en.dir + 16) % 32
 		en.stun = 20 * 80
 		en.force(1)
@@ -1330,7 +1369,7 @@ func _update_projectiles() -> void:
 				bolt.dead = true; other.dead = true
 		if bolt.dead: continue
 		if b and touch(bolt, b):
-			bolt.dead = true; sound("hit1"); hurt(1, bolt.dir); continue
+			bolt.dead = true; sound("hit1"); hurt(1); continue
 		for en in all("spearman"):
 			if not touch(bolt, en): continue
 			bolt.dead = true
@@ -1348,7 +1387,7 @@ func _update_projectiles() -> void:
 			if every(100) and _on_wall(s): blast(s.x, s.y)
 			if b and touch(s, b):
 				s.dead = true; explode(s.x, s.y)
-				_spell_hits(name, s.dir)
+				_spell_hits(name)
 				continue
 			if name == "enemy spell 2":
 				for en in enemies():
@@ -1370,25 +1409,25 @@ func _on_wall(s: Ent) -> bool:
 
 
 # What a wizard's bolt does: it hurts, or, deeper down, drains souls or strength past any shield.
-func _spell_hits(name: String, d: int) -> void:
+func _spell_hits(name: String) -> void:
 	if dying or leaving or intro < 0: return
 	if name == "enemy spell":
 		sound("hit1")
 		if rules.spell_drain:
-			knock_back(d)
+			recoil()
 			soul = maxi(0, soul - 10 - rand(40))
 			explode(745, 45)
-		else: hurt(rules.spell_hurt, d)
+		else: hurt(rules.spell_hurt)
 		return
 	if rules.spell2_weakens:
-		knock_back(d)
+		recoil()
 		muscle = maxi(1, muscle - 1)
 		sound("hurt1")
 		return
 	sound("cannon2")
-	hurt(rules.spell2_hurt, d)
+	hurt(rules.spell2_hurt)
 	if rules.spell2_flings:           # thrown across the room, and out of control for a while
-		body.dir = rand(32); body.speed = 20 + rand(40)
+		body.dir = rand(32); body.speed = 20 + rand(40); body.bouncing = true
 		controls_back = t + 3000 + rand(1000)
 
 
@@ -1433,7 +1472,9 @@ func _update_things() -> void:
 		if bs: bs.dir = rand(32)
 	for name in ["Explode", "Explosion 3", "flash", "sword hit", "pentaflash"]:
 		for f in all(name):
+			if name == "pentaflash" and intro < 0: continue      # they pile up until you appear
 			if f.finished >= 0 or (f.done and f.anim >= 0): f.dead = true
+			elif name == "flash" and b and f.born < t and touch(f, b): f.dead = true     # event 173
 	for d in all("door"):
 		if d.finished == 12: d.force(0)
 	_trim("Explode", 6); _trim("blood splat", 12); _trim("shrapnel", 12)
