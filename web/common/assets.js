@@ -32,7 +32,8 @@ export class Assets {
       return cx.getImageData(0, 0, sh.width, sh.height).data;
     });
     this.audio = null;
-    this.buffers = new Map();
+    this.buffers = new Map();      // by sound handle
+    this.loops = new Set();
   }
 
   image(id) { return this.game.images[id]; }
@@ -80,20 +81,29 @@ export class Assets {
     await Promise.all(entries.map(async ([h, s]) => {
       const buf = await (await fetch(this.base + s.file)).arrayBuffer();
       this.buffers.set(+h, await this.audio.decodeAudioData(buf));
-      this.buffers.set(s.name, this.buffers.get(+h));
     }));
   }
 
-  play(handleOrName, { loop = false, times = 1 } = {}) {
+  // `times` is how often a looping sound plays; 0 is for ever.
+  play(handle, { loop = false, times = 1 } = {}) {
     if (!this.audio) return null;
-    const buf = this.buffers.get(handleOrName);
+    const buf = this.buffers.get(handle);
     if (!buf) return null;
     const src = this.audio.createBufferSource();
     src.buffer = buf;
     src.loop = loop;
     src.connect(this.audio.destination);
     src.start();
-    if (loop && times > 1) src.stop(this.audio.currentTime + buf.duration * times);
+    if (loop) {
+      if (times > 0) src.stop(this.audio.currentTime + buf.duration * times);
+      this.loops.add(src);
+      src.onended = () => this.loops.delete(src);
+    }
     return src;
+  }
+
+  stopLoops() {
+    for (const src of this.loops) src.stop();
+    this.loops.clear();
   }
 }

@@ -12,12 +12,38 @@
   #start { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center;
            color: #c8b070; font: bold 22px "Times New Roman", serif; cursor: pointer;
            background: rgba(0,0,0,.6); text-align: center; line-height: 1.6; }
+  #help { position: fixed; inset: 0; margin: auto; width: min(680px, 92vw); height: fit-content;
+          max-height: 92vh; overflow: auto; box-sizing: border-box; padding: 22px 30px;
+          background: rgba(0,0,0,.88); border: 3px solid #a00000; color: #e0e0e0;
+          font: 17px/1.5 "Times New Roman", serif; }
+  #help h1 { margin: 0 0 10px; color: #ff2020; font-size: 34px; text-align: center; }
+  #help dl { display: grid; grid-template-columns: auto 1fr; gap: 4px 18px; margin: 0; }
+  #help dt { color: #ffd040; font-weight: bold; text-align: right; }
+  #help dd { margin: 0; }
+  #help p { margin: 14px 0 0; color: #888; font-size: 14px; text-align: center; }
   #start small { display: block; color: #8a7a55; font-size: 15px; font-weight: normal; }
 </style>
 </head>
 <body>
 <canvas id="screen" width="800" height="600"></canvas>
 <div id="start">Click to play MORTUUM<small>Arrows move · Q / E swing · W cast · Space next spell · 1 2 3 weapons · Alt pause</small></div>
+<div id="help" hidden>
+  <h1>MORTUUM</h1>
+  <dl>
+    <dt>Arrows</dt><dd>walk; left and right turn you, down backs off</dd>
+    <dt>Q / E</dt><dd>swing your weapon left / right; hold to swing harder</dd>
+    <dt>1 2 3</dt><dd>sword (thrusts), mace (heavy swings), axe (slow, brutal)</dd>
+    <dt>Space</dt><dd>choose a spell</dd>
+    <dt>W</dt><dd>cast it, if your pentagram holds enough souls</dd>
+    <dt>Alt</dt><dd>pause</dd>
+    <dt>Souls</dt><dd>drift up from the slain; touch them to fill the pentagram</dd>
+    <dt>Spells</dt><dd>Dragon 1 · Lightning 11 · Apocalypse 40 · Gate 90 souls</dd>
+    <dt>Gate</dt><dd>the only way out: open one and step in while it glows</dd>
+    <dt>Shield</dt><dd>soaks blows and grows back; the skull shows your wounds</dd>
+    <dt>Potions</dt><dd>magicians drop them: might, shield or hammer</dd>
+  </dl>
+  <p>F1 to close</p>
+</div>
 <script type="module">
 import { loadGame } from '../common/assets.js';
 import { Runtime } from './knp.js';
@@ -34,7 +60,18 @@ if (params.has('autostart')) start.remove();
 start.addEventListener('click', async () => {
   start.remove();
   await assets.initAudio();
+  if (rt.ended) rt.startFrame(0);
 });
+rt.onEnd = () => document.body.append(start);      // QUIT: back to the curtain
+
+// The original's F1 opened a Windows help file; this says the same in short.
+const help = document.getElementById('help');
+const showHelp = on => { help.hidden = !on; rt.paused = on; };
+window.addEventListener('keydown', e => {
+  if (e.code === 'F1' && !e.repeat) showHelp(help.hidden);
+  else if (e.code === 'Escape' && !help.hidden) showHelp(false);
+});
+help.addEventListener('click', () => showHelp(false));
 </script>
 </body>
 </html>

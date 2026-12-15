@@ -268,6 +268,7 @@ export class Runtime {
     this.paused = false;
     this.pendingFrame = null;
     this.onFrameChange = null;
+    this.onEnd = null;
     this.ended = false;
     this.debug = false;
     this.installInput();
@@ -279,13 +280,15 @@ export class Runtime {
       if (vk === null) return;
       if (!this.keysDown.has(vk)) this.keysPressed.add(vk);
       this.keysDown.add(vk);
-      if (vk !== 0x70 && !(e.metaKey || e.ctrlKey)) e.preventDefault();
+      if (!(e.metaKey || e.ctrlKey)) e.preventDefault();
       if (vk === 0x12) { this.paused = !this.paused; }   // Alt pauses, as in the original
     });
     window.addEventListener('keyup', e => {
       const vk = vkFromEvent(e);
       if (vk !== null) this.keysDown.delete(vk);
     });
+    // a key released in another window never reports it
+    window.addEventListener('blur', () => this.keysDown.clear());
     const pos = e => {
       const r = this.canvas.getBoundingClientRect();
       this.mouse.x = Math.round((e.clientX - r.left) * this.canvas.width / r.width);
@@ -300,6 +303,8 @@ export class Runtime {
     const fr = this.game.frames[index];
     this.frameIndex = index;
     this.frame = fr;
+    this.ended = false;
+    this.assets.stopLoops();
     this.timer = 0;
     this.loop = 0;
     this.order = 0;
@@ -374,7 +379,12 @@ export class Runtime {
     if (this.pendingFrame !== null) {
       const f = this.pendingFrame;
       this.pendingFrame = null;
-      if (f < 0) { this.ended = true; return; }
+      if (f < 0) {
+        this.ended = true;
+        this.assets.stopLoops();
+        if (this.onEnd) this.onEnd();
+        return;
+      }
       this.startFrame(f);
     }
   }
@@ -460,25 +470,22 @@ export class Runtime {
     const p = o.path;
     if (!p || !p.steps.length || o.speed === 0) return;
     if (o.pathPause > 0) { o.pathPause -= TIMER_PER_TICK; return; }
-    const st = p.steps[o.pathStep];
-    o.setDir(st.dir);
+    if (!o.pathOrigin) o.pathOrigin = { x: o.x, y: o.y };
     let dist = o.speed / 8;
-    const len = st.length || Math.hypot(st.dx, st.dy);
     while (dist > 0) {
-      const left = len - o.pathDone;
-      const d = Math.min(dist, left);
+      const st = p.steps[o.pathStep];
+      const len = Math.max(1, st.length || Math.hypot(st.dx, st.dy));
+      o.setDir(st.dir);
+      const d = Math.min(dist, len - o.pathDone);
       o.x += st.dx / len * d; o.y += st.dy / len * d;
       o.pathDone += d; dist -= d;
-      if (o.pathDone >= len - 1e-6) {
-        o.pathDone = 0;
-        o.pathPause = st.pause;
-        o.pathStep++;
-        if (o.pathStep >= p.steps.length) {
-          o.pathStep = 0;
-          if (!p.loop) { o.speed = 0; return; }
-        }
-        break;
-      }
+      if (o.pathDone < len - 1e-6) continue;
+      o.pathDone = 0;
+      if (st.pause > 0) { o.pathPause = st.pause * 10; dist = 0; }   // hundredths of a second
+      if (++o.pathStep < p.steps.length) continue;
+      o.pathStep = 0;
+      if (p.loop && p.reposition) { o.x = o.pathOrigin.x; o.y = o.pathOrigin.y; }
+      if (!p.loop) { o.speed = 0; return; }
     }
   }
 
@@ -572,7 +579,6 @@ export class Runtime {
   runEvents() {
     const evs = this.frame.events;
     for (let gi = 0; gi < evs.length; gi++) {
-      if (this.pendingFrame !== null) break;
       const g = evs[gi];
       const gs = this.groupState[gi];
       const sel = new Map();
@@ -767,11 +773,13 @@ export class Runtime {
       case -1: return;
       case -2: {
         const s = P[0];
-        if (a.num === 0) this.assets.play(s.name);
-        else if (a.num === 4) this.assets.play(s.name, { loop: true, times: Math.max(1, this.expr(P[1].expr, sel)) });
+        // by handle: some events carry the stale name of a sample that was since replaced
+        if (a.num === 0) this.assets.play(s.handle);
+        else if (a.num === 4) this.assets.play(s.handle, { loop: true, times: this.expr(P[1].expr, sel) });
         return;
       }
-      case -3:
+      case -3:   // the first jump wins; the rest of the event list still runs before it happens
+        if (this.pendingFrame !== null) return;
         if (a.num === 0) this.pendingFrame = this.frameIndex + 1 < this.game.frames.length ? this.frameIndex + 1 : 0;
         else if (a.num === 2) this.pendingFrame = this.game.frameHandles[P[0].value] ?? P[0].value;
         else if (a.num === 4) this.pendingFrame = -1;
@@ -967,21 +975,22 @@ export class Runtime {
     const face = font.face.includes('Courier') ? '"Courier New", Courier, monospace'
       : font.face.includes('Times') ? '"Times New Roman", Times, serif' : `"${font.face}", Arial, sans-serif`;
     ctx.font = `${font.italic ? 'italic ' : ''}${font.weight >= 700 ? 'bold ' : ''}${size}px ${face}`;
-    ctx.fillStyle = colorref(o.color ?? para.color);
-    ctx.textBaseline = 'top';
-    // object flags are Windows DrawText flags: 1 centre, 2 right, 4 vertical centre
-    const fl = t.unk;
-    const w = o.w || o.def.w || 200, h = o.h || o.def.h || size;
-    ctx.textAlign = fl & 1 ? 'center' : fl & 2 ? 'right' : 'left';
-    const tx = fl & 1 ? o.x + w / 2 : fl & 2 ? o.x + w : o.x;
+    // Later paragraphs all store the same navy, a default that is never shown: the text keeps its
+    // object's colour (paragraph 0's) unless an event set another.
+    const own = para === paras[0] || para.color !== 0x800000 ? para.color : paras[0].color;
+    ctx.fillStyle = colorref(o.color ?? own);
+    ctx.textBaseline = 'alphabetic';
+    // t.unk is 5 on every text, yet the original draws them all from their top left corner (the
+    // level title starts at its x; the help pages are padded with spaces to line up)
+    const w = o.w || o.def.w || 200;
+    ctx.textAlign = 'left';
     const lines = wrap(ctx, para.text, w);
     const lh = Math.round(size * 1.15);
-    let ty = fl & 4 ? o.y + (h - lines.length * lh) / 2 : o.y;
+    let ty = o.y + ctx.measureText('M').fontBoundingBoxAscent;
     for (const line of lines) {
-      ctx.fillText(line, tx, ty, w);
+      ctx.fillText(line, o.x, ty, w);
       ty += lh;
     }
-    ctx.textAlign = 'left';
   }
 }
 

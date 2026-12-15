@@ -1,13 +1,13 @@
 # Mortuum
 
 *Mortuum* (Jason Kapalka, 1995) is a freeware Klik & Play game for Windows 3.1. This project
-reverse engineers it so it can be played today, in two ways:
+reverse engineers it so it can be played today, in three ways:
 
 - **`web/player/`** runs the original game file as is, in the browser. It is a Klik & Play
   runtime written in JavaScript that reads the frames, objects and events of `MORT10.GAM`.
 - **`godot/`** is a hand-written remake in Godot 4. It uses the same art, sounds and level
   layouts, but the rules are reimplemented directly from the decoded event lists. It adds pause,
-  a help screen, a saved high score, a level select and a skippable intro.
+  a help screen, a saved high score and a skippable intro.
 - **`godot3d/`** reimagines the remake in 3D: a third-person skull in low-poly arenas built from
   each level's wall layout, with jump, dash and a weapon you can swap between hands. Spearmen
   poke, crossbowmen shoot, magicians blink and cast, as in the original, and its title,
@@ -18,24 +18,25 @@ reverse engineers it so it can be played today, in two ways:
 You need the original game first (see below). Then:
 
     npm install
-    npm run export      # writes web/data/ (game.json, image atlas, sounds), which both versions read
+    npm run export      # writes web/data/ (game.json, image atlas, sounds), which every version reads
 
 The original, in the browser:
 
     npm run serve       # http://localhost:8642
 
-The remake needs [Godot 4](https://godotengine.org/) (tested with 4.7) as `godot` on your PATH,
-or set `GODOT` to its binary:
+The remake needs [Godot 4](https://godotengine.org/) (tested with 4.7) as `godot` on your PATH:
 
-    npm run remake                  # add -- --level N to start further in
-    npm test                        # quick headless checks of the rules
+    godot --headless --path godot --import     # once after cloning; the same for godot3d
+    godot --path godot              # add -- --level N to start further in
+    godot --headless --path godot --script res://tests/smoke.gd    # quick checks of the rules
 
 The 3D version:
 
-    npm run remake3d                # mouse turns and swings, WASD moves, Space jumps,
+    godot --path godot3d            # mouse turns and swings, WASD moves, Space jumps,
                                     # Shift dashes, F swaps hands, Q/E spells, 1-3 or wheel weapons
-    npm run remake3d -- --demo --level 1     # watch a simple bot play
-    npm run test3d                  # headless checks: combat, title menu, game over, the bot...
+    godot --path godot3d -- --demo --level 1     # watch a simple bot play
+    # headless checks: combat, title menu, animation, game over, the bot...
+    godot --headless --path godot3d --fixed-fps 60 -- --selftest
 
 You can also open `godot/` in the Godot editor. The remake reads `web/data/` from next to the
 project; `--data DIR` or `MORTUUM_DATA` point it elsewhere.
@@ -55,7 +56,7 @@ rest are replaced by mixed and mutated copies of good ones.
 - `tools/evolve.mjs`: the genetic algorithm. Options: `--gens`, `--pop`, `--seeds`,
   `--workers`, `--minutes`, `--fresh`. It resumes from `godot/ai/best.json` unless you
   pass `--fresh`.
-- Watch the best brain so far with `npm run remake -- --ai` (add `--level N` to start further
+- Watch the best brain so far with `godot --path godot -- --ai` (add `--level N` to start further
   in, or `--seed N` to replay a game the trainer saw).
 
 ## Getting the original
@@ -88,5 +89,5 @@ Download it from https://www.old-games.com/download/10419/mortuum ("Easy Setup",
 - `godot3d/game/`: the 3D version. `arena.gd` turns a level's obstacles into walls,
   `models.gd` builds every model from primitives, `world.gd` holds the rules, `stage.gd` the
   title and game-over screens, `hud.gd` the status panels and pause menu, `ui.gd` the look they
-  share, `player.gd` and `enemy.gd` the bodies, `skull_rig.gd` the player's skeleton and
-  animation, `bot.gd` plays the `--demo`.
+  share, `player.gd` and `enemy.gd` the bodies, `rig.gd` the limbs, gait and cloth they
+  share, `skull_rig.gd` and `enemy_rig.gd` the player's and the enemies' animation, `bot.gd` plays the `--demo`.
