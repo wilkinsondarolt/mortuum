@@ -1,4 +1,4 @@
-"""Draw the 2D remake's player as the skeleton king of our concept art: a crowned skull with one
+"""Draw the 2D remake's sprites in the look of the skeleton king of our concept art: a crowned skull with one
 pale eye and hair blowing in the wind, a fur mantle over a black, gold-hemmed cape, and sleeves
 with gold cuffs holding the weapons.
 
@@ -29,6 +29,10 @@ shield or gold the hammer, by the same frames that decide it in the rules.
 The doors keep the shape of the original's slots in the walls but become iron portcullises between
 gold rails, soul-light shimmering behind the bars and blazing white as they open; what comes out is
 a swirl of soul-mist and snow, dimming as it takes shape.
+
+So are the sparks of swords meeting and of the title's pointer, blood and gore, the summoning
+rings, the title's pointer, glints, emblem and Gate, and the game-over screen's snowflakes,
+mist and numbers. Only the original's invisible helpers keep their images.
 
 It redraws the HUD's icons too, in the same style, each frame meaning what the original's did:
 the souls' pentagram filling with pale light, the cracking skull of the life meter, the flexing arm
@@ -1026,6 +1030,208 @@ def nascent(im, i, n):
     return finish(p, 'soul_dark' if i < 3 else 'outline')
 
 
+# --- sparks, blood, the title's and the game-over screen's sprites ---
+
+SPARK = {1: ('soul_dark', 'soul', 'soul_light'), 2: ('soul_dark', 'robe', 'snow'), 3: ('glow_dark', 'glow', 'glow_light'),
+         4: ('violet_dark', 'violet', 'violet_light')}
+
+
+def sparkle(im, i, n, ramp):
+    """A spark: a four-pointed glint that bursts into motes and fades."""
+    p = Icon(im['hx'], im['hy'], own=True)
+    x0, y0, x1, y1 = im['box']
+    cx, cy, r = (x0 + x1) / 2, (y0 + y1) / 2, max(1.5, min(x1 - x0, y1 - y0) / 2)
+    dark, mid, light = ramp
+    f = i / max(1, n - 1)
+    if f < 0.35:                                           # the glint
+        k = r * (0.6 + f)
+        p.poly([(cx, cy - k), (cx + k * 0.22, cy - k * 0.22), (cx + k, cy), (cx + k * 0.22, cy + k * 0.22),
+                (cx, cy + k), (cx - k * 0.22, cy + k * 0.22), (cx - k, cy), (cx - k * 0.22, cy - k * 0.22)], mid)
+        p.ellipse(cx, cy, k * 0.3, k * 0.3, light)
+        return finish(p, dark)
+    m = 6                                                  # the motes, flying out and going dim
+    for j in range(m):
+        t = j * 2 * math.pi / m + _hash(i, j) * 0.6
+        rr = r * (0.4 + 0.6 * f)
+        s = max(0.6, 1.2 * (1 - f) + 0.4)
+        p.ellipse(cx + rr * math.cos(t), cy + rr * math.sin(t), s, s, light if f < 0.6 else (mid if j % 2 else dark))
+    return finish(p, dark) if f < 0.7 else _bare(p)
+
+
+def _bare(p):
+    """Finished without an outline: for the faintest motes."""
+    im = p.layers['main'].resize((2 * C, 2 * C), Image.BOX)
+    px = im.load()
+    cols = [PAL[c] for c in p.used]
+    for y in range(2 * C):
+        for x in range(2 * C):
+            r, g, b, a = px[x, y]
+            if a < 110:
+                px[x, y] = (0, 0, 0, 0)
+                continue
+            r, g, b = r * 255 // a, g * 255 // a, b * 255 // a
+            px[x, y] = min(cols, key=lambda k: (k[0] - r) ** 2 + (k[1] - g) ** 2 + (k[2] - b) ** 2) + (255,)
+    box = im.getbbox() or (C, C, C + 1, C + 1)
+    return im.crop(box), (C - box[0], C - box[1])
+
+
+def gore(im, i, n, kind):
+    """Blood, dark and thick: a splash that breaks into drops; chunks tumbling; a burst of spatter."""
+    p = Icon(im['hx'], im['hy'], own=True)
+    x0, y0, x1, y1 = im['box']
+    cx, cy, w, h = (x0 + x1) / 2, (y0 + y1) / 2, x1 - x0, y1 - y0
+    r = min(w, h) / 2
+    f = i / max(1, n - 1)
+    if kind == 'chunk':                                    # a lump of gore, turning as it flies
+        a = i * math.pi / 4
+        pts = [(cx + r * (0.45 + 0.55 * _hash(j, 3)) * math.cos(a + j * math.pi / 3.5), cy + r * (0.45 + 0.55 * _hash(j, 4)) * math.sin(a + j * math.pi / 3.5)) for j in range(7)]
+        p.poly(pts, 'red_dark')
+        p.poly([(cx + (x - cx) * 0.6 - 0.6, cy + (y - cy) * 0.6 - 0.6) for x, y in pts], 'red')
+        p.ellipse(cx - r * 0.25, cy - r * 0.3, r * 0.18, r * 0.14, 'bone')       # a splinter of bone
+        return finish(p)
+    blob = kind == 'splat' and f < 0.4 or kind == 'burst' and f < 0.3
+    if blob:
+        for j in range(6):
+            t = j * math.pi / 3 + _hash(i, j) * 0.8
+            rr = r * (0.3 + 0.5 * _hash(i, j, 2))
+            p.ellipse(cx + rr * 0.6 * math.cos(t), cy + rr * 0.6 * math.sin(t), r * 0.4, r * 0.4, 'red')
+        p.ellipse(cx, cy, r * 0.45, r * 0.45, 'red')
+        return finish(p, 'red_dark')
+    for j in range(9):                                     # drops, scattering and shrinking
+        t = j * 2 * math.pi / 9 + _hash(i, j) * 0.7
+        rr = r * (0.35 + 0.6 * _hash(i, j, 5))
+        s = max(0.6, 1.5 * (1 - f) + 0.3)
+        p.ellipse(cx + rr * math.cos(t), cy + rr * math.sin(t), s, s, 'red' if j % 3 else 'red_dark')
+    return finish(p, 'red_dark') if f < 0.8 else _bare(p)
+
+
+def cursor(im, i):
+    """The title's pointer: a small flame of soul-light, flickering."""
+    p = Icon(im['hx'], im['hy'], own=True)
+    x0, y0, x1, y1 = im['box']
+    cx, cy, r = (x0 + x1) / 2, (y0 + y1) / 2 + 1, min(x1 - x0, y1 - y0) / 2 - 1
+    lick = math.sin(i * 2.1) * 1.2
+    p.poly([(cx - r, cy + r * 0.3), (cx - r * 0.5, cy - r * 0.5), (cx + lick, cy - r * 1.3), (cx + r * 0.5, cy - r * 0.5), (cx + r, cy + r * 0.3),
+            (cx, cy + r)], 'soul')
+    p.ellipse(cx, cy + r * 0.15, r * 0.5, r * 0.55, 'soul_light')
+    return finish(p, 'soul_dark')
+
+
+def glint(im, i, n):
+    """A gold glint running round the title: a four-pointed star waxing and waning."""
+    p = Icon(im['hx'], im['hy'], own=True)
+    x0, y0, x1, y1 = im['box']
+    cx, cy = (x0 + x1) / 2, (y0 + y1) / 2
+    k = max(1.5, min(x1 - x0, y1 - y0) / 2)
+    p.poly([(cx, cy - k), (cx + k * 0.18, cy - k * 0.18), (cx + k, cy), (cx + k * 0.18, cy + k * 0.18),
+            (cx, cy + k), (cx - k * 0.18, cy + k * 0.18), (cx - k, cy), (cx - k * 0.18, cy - k * 0.18)], 'gold')
+    p.ellipse(cx, cy, k * 0.3, k * 0.3, 'gold_light')
+    return finish(p, 'gold_dark')
+
+
+def emblem(im, i):
+    """The story's emblem: the king's crowned skull, its eye lit, over a rapier held point down."""
+    p = Icon(im['hx'], im['hy'], own=True)
+    x0, y0, x1, y1 = im['box']
+    cx, w = (x0 + x1) / 2, x1 - x0
+    top, mid = y0 + 9, y0 + 24
+    for k, v in enumerate((-10, -5, 0, 5, 10)):            # the hair, streaming out to the right behind the skull
+        p.line([(cx + v * 0.8, mid - 8 + abs(v) * 0.3), (cx + 13 + v * 0.3, mid - 3 + v * 0.5), (cx + 19, mid + 4 + v * 0.7 + math.sin(k) * 1.5)],
+               1.4, 'hair' if k % 2 else 'hair_dark', 'under')
+    p.line([(cx, mid + 14), (cx, y1 - 2)], 3.2, 'steel')   # the rapier
+    p.poly([(cx - 1.6, y1 - 6), (cx, y1), (cx + 1.6, y1 - 6)], 'steel')
+    p.line([(cx - 9, mid + 18), (cx + 9, mid + 18)], 2.2, 'gold')
+    p.ellipse(cx, mid + 18, 3.2, 3.2, 'steel_dark')
+    p.ellipse(cx, mid + 18, 1.8, 1.8, 'gold_light')
+    p.ellipse(cx, mid, 13, 14, 'bone_dark')                # the skull, face on
+    p.ellipse(cx - 1, mid - 1, 12, 13, 'bone')
+    p.poly([(cx - 8, mid + 7), (cx + 8, mid + 7), (cx + 6, mid + 15), (cx - 6, mid + 15)], 'bone')
+    for x in range(-6, 7, 3):
+        p.line([(cx + x, mid + 9), (cx + x, mid + 13)], 0.8, 'socket')
+    p.poly([(cx, mid + 2), (cx - 2, mid + 6.5), (cx + 2, mid + 6.5)], 'socket')
+    for side in (-1, 1):
+        p.ellipse(cx + 5 * side, mid - 1, 4, 3.6, 'socket')
+    p.ellipse(cx - 5, mid - 1, 1.8 if i == 0 else 1.3, 1.8 if i == 0 else 1.3, 'eye')
+    pts = [(cx - 12, top + 5), (cx - 13, top - 4), (cx - 8, top), (cx - 4, top - 7), (cx, top - 1), (cx + 4, top - 7), (cx + 8, top), (cx + 13, top - 4), (cx + 12, top + 5)]
+    p.poly([(x, y + 1) for x, y in pts], 'gold_dark')
+    p.poly(pts, 'gold')
+    p.ellipse(cx, top - 1, 1.3, 1.3, 'gold_light')
+    return finish(p)
+
+
+def flake(im, i, big):
+    """The game-over screen's drifting stars are snowflakes: specks, and a few six-armed crystals."""
+    p = Icon(im['hx'], im['hy'], own=True)
+    x0, y0, x1, y1 = im['box']
+    cx, cy, r = (x0 + x1) / 2, (y0 + y1) / 2, max(0.8, min(x1 - x0, y1 - y0) / 2)
+    if not big or r < 2.5:
+        p.ellipse(cx, cy, r, r, 'snow' if i % 2 == 0 else 'soul_light')
+        return _bare(p)
+    for j in range(3):                                     # three bars make six arms
+        t = j * math.pi / 3 + i * 0.3
+        p.line([(cx - r * math.cos(t), cy - r * math.sin(t)), (cx + r * math.cos(t), cy + r * math.sin(t))], 1.0, 'snow')
+    p.ellipse(cx, cy, r * 0.25, r * 0.25, 'soul_light')
+    return finish(p, 'soul_dark')
+
+
+def mist(im, i, n):
+    """A puff of dark soul-mist, rolling and thinning: the game-over screen's flourish."""
+    p = Icon(im['hx'], im['hy'], own=True)
+    x0, y0, x1, y1 = im['box']
+    cx, cy, r = (x0 + x1) / 2, (y0 + y1) / 2, min(x1 - x0, y1 - y0) / 2 - 1
+    f = i / max(1, n - 1)
+    for j in range(5 - int(f * 3)):
+        t = j * 2 * math.pi / 5 + i * 0.5
+        rr = r * (0.35 + 0.25 * f)
+        s = r * (0.45 - 0.15 * f)
+        p.ellipse(cx + rr * math.cos(t), cy + rr * math.sin(t), s, s, 'soul_dark' if j % 2 else 'night')
+    return finish(p, 'night_dark')
+
+
+def ring(im, i, n):
+    """The rings of the summoning: a gold-edged circle of soul-light, pulsing."""
+    p = Icon(im['hx'], im['hy'], own=True)
+    x0, y0, x1, y1 = im['box']
+    cx, cy, r = (x0 + x1) / 2, (y0 + y1) / 2, min(x1 - x0, y1 - y0) / 2 - 1.5
+    bright = 1 - abs(i - (n - 1) / 2) / ((n - 1) / 2 or 1)
+    pts = [(cx + r * math.cos(t), cy + r * math.sin(t)) for t in (k * math.pi / 24 for k in range(49))]
+    p.line(pts, 3.2, 'gold_dark')
+    p.line(pts, 2.0, 'soul_light' if bright > 0.6 else 'soul')
+    return finish(p, 'soul_dark')
+
+
+# a numeral drawn in strokes on a 6 by 10 grid, y down
+NUMERALS = {
+    '0': [[(2, 1), (4, 1), (5, 2.2), (5, 7.8), (4, 9), (2, 9), (1, 7.8), (1, 2.2), (2, 1)]], '1': [[(2, 2), (3.5, 1), (3.5, 9)], [(2, 9), (5, 9)]],
+    '2': [[(1, 2), (2, 1), (5, 1), (5, 4), (1, 9), (5, 9)]], '3': [[(1, 1), (5, 1), (3, 4.5), (5, 6), (5, 9), (1, 9)]],
+    '4': [[(4, 9), (4, 1), (1, 6.5), (5.5, 6.5)]], '5': [[(5, 1), (1, 1), (1, 4.5), (5, 4.5), (5, 9), (1, 9)]],
+    '6': [[(5, 1), (1, 1), (1, 9), (5, 9), (5, 5), (1, 5)]], '7': [[(1, 1), (5, 1), (2.5, 9)]],
+    '8': [[(3, 5), (1.4, 4), (1.4, 2), (2.3, 1), (3.7, 1), (4.6, 2), (4.6, 4), (3, 5), (5, 6.3), (5, 8), (4, 9), (2, 9), (1, 8), (1, 6.3), (3, 5)]], '9': [[(5, 5), (1, 5), (1, 1), (5, 1), (5, 9), (1, 9)]],
+    '-': [[(1.5, 5.5), (4.5, 5.5)]],
+}
+DIGIT_LOOK = {'level': ('soul', 'soul_dark'), 'body count': ('soul', 'soul_dark'), 'previous score': ('gold', 'gold_dark'),
+              'carnage bonus': ('gold', 'gold_dark'), 'total score': ('gold_light', 'gold_dark'), 'high score': ('soul_light', 'soul_dark')}
+
+
+def numeral(im, ch, look):
+    """A digit for the game-over screen's numbers: engraved strokes, gold or soul-light."""
+    p = Icon(im['hx'], im['hy'], own=True)
+    x0, y0, x1, y1 = im['box']
+    sx, sy = (x1 - x0) / 6, (y1 - y0) / 10
+    col, dark = look
+    width = max(1.6, min(sx, sy) * 1.25)
+    if ch == '-':                                          # the minus has a box of its own: across its middle
+        y = (y0 + y1) / 2
+        p.line([(x0 + 0.6, y + 0.6), (x1 - 0.4, y + 0.6)], max(1.6, (y1 - y0)), dark)
+        p.line([(x0, y), (x1 - 1, y)], max(1.6, (y1 - y0)), col)
+        return finish(p)
+    for stroke in NUMERALS[ch]:
+        pts = [(x0 + x * sx, y0 + y * sy) for x, y in stroke]
+        p.line([(x + 0.6, y + 0.6) for x, y in pts], width, dark)
+        p.line(pts, width, col)
+    return finish(p)
+
+
 # --- the sheet ---
 
 HUD = {'pentagram': pentagram, 'lifemeter': lifemeter, 'muscle counter': None, 'shield': shield,
@@ -1224,6 +1430,55 @@ def main():
                             im = game['images'][id]
                             src = sheets[im['s']].crop((im['x'], im['y'], im['x'] + im['w'], im['y'] + im['h']))
                             put(id, (door(src, i, anim == '12'), (im['hx'], im['hy'])))
+
+    # sparks, blood and gore; the title's pointer, glints, emblem and Gate; the summoning rings;
+    # the game-over screen's snow, mist and numbers
+    for fi, f in enumerate(game['frames']):
+        for o in f['objects']:
+            if not o:
+                continue
+            name = o['name'].strip()
+            if 'counter' in o and name in DIGIT_LOOK or o.get('type') == 'score' and name in DIGIT_LOOK:
+                ids = o['counter']['frames'] if 'counter' in o else o['score']['digits']
+                for k, id in enumerate(ids):
+                    if id not in drawn and box(id)['box']:
+                        put(id, numeral(box(id), '0123456789-'[k], DIGIT_LOOK[name]))
+                continue
+            if 'animations' not in o:
+                continue
+            for anim, dirs in o['animations'].items():
+                for d, e in dirs.items():
+                    n = len(e['frames'])
+                    for i, id in enumerate(e['frames']):
+                        if id in drawn or box(id)['box'] is None:
+                            continue
+                        im = box(id)
+                        b = im['box']
+                        if (b[2] - b[0]) * (b[3] - b[1]) < 6 and name not in ('star1', 'star2', 'star3', 'flash'):
+                            continue                       # the original's invisible helpers
+                        made = None
+                        if name == 'flash':
+                            made = sparkle(im, i, n, SPARK.get(int(d), SPARK[1]))
+                        elif name == 'sword hit':
+                            made = sparkle(im, i, n, ('steel_dark', 'steel', 'snow'))
+                        elif name == 'shrapnel':
+                            made = gore(im, i, n, 'burst' if anim == '4' else 'chunk')
+                        elif name == 'blood splat':
+                            made = gore(im, i, n, 'splat')
+                        elif name == 'Active object 1':
+                            made = cursor(im, i) if fi == 0 else (ring(im, i, n) if fi >= 2 else None)
+                        elif name == 'Active object 4':
+                            made = glint(im, i, n)
+                        elif name == 'Active object 5':
+                            made = emblem(im, i)
+                        elif name == 'gate':
+                            made = gateway(im, 6, 9)
+                        elif name in ('star1', 'star2', 'star3'):
+                            made = flake(im, i, name != 'star2')
+                        elif name == 'Active object 3' and fi == 1:
+                            made = mist(im, i, n)
+                        if made is not None:
+                            put(id, made)
 
     # shelves, tallest first, on a sheet 1024 wide
     order = sorted(drawn, key=lambda k: (-drawn[k][0].height, k))

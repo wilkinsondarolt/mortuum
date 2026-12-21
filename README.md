@@ -15,10 +15,12 @@ reverse engineers it so it can be played today, in three ways:
 Both remakes come in two looks: **the skeleton king** of our concept art (a crowned skull with one
 pale eye, a fur mantle and a gold-hemmed cape; in 3D, a snowy night) and **the 1995 look** (the
 red-hooded skull). Press **V** to switch, at any moment; the choice is remembered. `--classic`
-or `--king` pick one for a single run. Only the look changes, never the rules: in 2D the king's
-player, his enemies (a winter army of spearmen, crossbowmen and magicians, and a white-winged
-angel), the spells, souls and potions, doors, HUD, panel, logo and title skulls are drawn over the original's, whose images still do
-the colliding, and `tools/skin2d.py` draws them.
+or `--king` pick one for a single run. Only the look changes, never the rules. In 2D every
+image of the king's look is new: the player; his enemies (a winter army of spearmen, crossbowmen
+and magicians, and a white-winged angel); the spells, souls, potions, doors, sparks and blood; the
+HUD, panel, logo and title; the game-over screen's snow and numbers; and every arena, turned to a
+snowy night. The texts take his colours. The original's images still do the colliding.
+`tools/skin2d.py` draws the sprites and `tools/arena2d.py` the backgrounds.
 
 ## Running it
 

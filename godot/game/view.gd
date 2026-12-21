@@ -263,9 +263,15 @@ func _draw() -> void:
 	if error != "": _label(error, 400, 590, 14, Color("#ff8080"), HORIZONTAL_ALIGNMENT_CENTER)
 
 
+# The frame's backdrops, as the original draws them; in the king's look, the winter night that
+# tools/arena2d.py made of them, where there is one (the walls stay where the rules have them).
 func _background(index: int) -> ImageTexture:
-	if not backgrounds.has(index): backgrounds[index] = ImageTexture.create_from_image(data.background(index))
-	return backgrounds[index]
+	var key := index + (100 if king else 0)
+	if not backgrounds.has(key):
+		var path := ProjectSettings.globalize_path("res://art/bg_king_%02d.png" % index)
+		var im := Image.load_from_file(path) if king and FileAccess.file_exists(path) else null
+		backgrounds[key] = ImageTexture.create_from_image(im if im else data.background(index))
+	return backgrounds[key]
 
 
 # Images drawn in place of some of the original's (tools/skin2d.py makes them). Only the look
@@ -620,8 +626,24 @@ func _font(face: String, bold := false, italic := false) -> Font:
 
 
 # Text in the plain style the remake uses: Times, with a black drop shadow. y is the baseline.
+# In the king's look a text's colour moves into his palette by its hue: yellows to gold, greens
+# to pale soul-light, blues to soul, reds to a darker crimson, magentas to violet; greys go cold.
+func _tint(c: Color) -> Color:
+	if not king: return c
+	var out: Color
+	if c.s < 0.25: out = c.lerp(SOUL_LIGHT, 0.25)
+	elif c.h < 0.05 or c.h >= 0.93: out = Color("#d0404e")
+	elif c.h < 0.19: out = GOLD_LIGHT if c.v > 0.9 and c.s < 0.6 else GOLD
+	elif c.h < 0.45: out = SOUL_LIGHT
+	elif c.h < 0.72: out = SOUL
+	else: out = Color("#c8a0f0")
+	out.a = c.a
+	return out
+
+
 func _label(text: String, x: float, y: float, size: int, color: Color, align := HORIZONTAL_ALIGNMENT_LEFT, bold := false) -> void:
 	var font := _font("Times New Roman", bold)
+	color = _tint(color)
 	for pass_ in 2:
 		var c := Color(0, 0, 0, color.a) if pass_ == 0 else color
 		var d := 1.0 if pass_ == 0 else 0.0
@@ -656,7 +678,7 @@ func _knp_text(def: Dictionary, inst: Dictionary, paragraph := 0, color = null) 
 	# Later paragraphs all store the same navy, a default that is never shown: the text keeps
 	# its object's colour (paragraph 0's) unless an event set another.
 	var c := int(p.color) if paragraph == 0 or int(p.color) != 0x800000 else int(ps[0].color)
-	var col := GameData.colorref(c if color == null else color)
+	var col := _tint(GameData.colorref(c if color == null else color))
 	var w := GameData.extra_le(inst, 10, 2)
 	if w == 0: w = 200
 	# Bit 0 of def.text.unk is set on every text, yet the original draws them all left-aligned
@@ -670,6 +692,7 @@ func _knp_text(def: Dictionary, inst: Dictionary, paragraph := 0, color = null) 
 			var sx := minf(1.0, w / tw) if tw > 0 else 1.0
 			var x: float = inst.x + (w - tw * sx) / 2 if center else inst.x
 			draw_set_transform(Vector2(x, y), 0, Vector2(sx, 1))
+			if king: draw_string_outline(font, Vector2.ZERO, l, HORIZONTAL_ALIGNMENT_LEFT, -1, size, maxi(2, size / 8), INK)
 			draw_string(font, Vector2.ZERO, l, HORIZONTAL_ALIGNMENT_LEFT, -1, size, col)
 			draw_set_transform(Vector2.ZERO)
 			y += Mortuum.js_round(size * 1.15)
