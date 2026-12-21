@@ -117,8 +117,8 @@ static func bone(m: Node3D, a: Vector3, b: Vector3, stretch := false) -> void:
 	m.transform = Transform3D(Basis(x, y * (a.distance_to(b) if stretch else 1.0), x.cross(y)), (a + b) / 2)
 
 
-# Flat-shaded triangles into a mesh.
-static func facets(m: ArrayMesh, tris: PackedVector3Array, material: Material) -> void:
+# Flat-shaded triangles into a mesh, replacing what it had unless `clear` is false.
+static func facets(m: ArrayMesh, tris: PackedVector3Array, material: Material, clear := true) -> void:
 	var normals := PackedVector3Array()
 	for i in range(0, tris.size(), 3):
 		var n := (tris[i + 2] - tris[i]).cross(tris[i + 1] - tris[i]).normalized()
@@ -127,9 +127,10 @@ static func facets(m: ArrayMesh, tris: PackedVector3Array, material: Material) -
 	arrays.resize(Mesh.ARRAY_MAX)
 	arrays[Mesh.ARRAY_VERTEX] = tris
 	arrays[Mesh.ARRAY_NORMAL] = normals
-	m.clear_surfaces()
+	if clear: m.clear_surfaces()
+	if tris.is_empty(): return
 	m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
-	if material: m.surface_set_material(0, material)
+	if material: m.surface_set_material(m.get_surface_count() - 1, material)
 
 
 static func cloth(color: Color) -> StandardMaterial3D:

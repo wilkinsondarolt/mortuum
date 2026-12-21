@@ -70,10 +70,10 @@ func _init() -> void:
 	weapon_pivot.position = Vector3(HAND_X, BLADE_Y, -0.1)
 	add_child(weapon_pivot)
 	eyes_light = OmniLight3D.new()
-	eyes_light.light_color = Color("#ff3020")
-	eyes_light.light_energy = 1.2
+	eyes_light.light_color = Color("#d8e0ff")        # the one pale eye
+	eyes_light.light_energy = 0.4
 	eyes_light.omni_range = 4.5
-	eyes_light.position = Vector3(0, 1.5, -0.4)
+	eyes_light.position = Vector3(0, 1.9, -0.8)
 	add_child(eyes_light)
 	floor_snap_length = 0.3
 	collision_mask = 1 | 2          # walls and enemies

@@ -1,6 +1,7 @@
-# The skull's body: a jointed skeleton in a cloth cloak, posed every tick from what the player is
-# doing (walking, jumping, dashing, swinging, casting, reeling, dying). No keyframes: legs and arms
-# are solved to reach where the feet and hands should be, and springs carry the rest.
+# The skull's body: a crowned skeleton king in a long coat, a fur mantle and a gold-trimmed cape,
+# posed every tick from what the player is doing (walking, jumping, dashing, swinging, casting,
+# reeling, dying). No keyframes: legs and arms are solved to reach where the feet and hands should
+# be, and springs carry the rest, the cape and the hair streaming from under the crown included.
 #
 # It only follows. The blade that hits things is the player's weapon_pivot, which the weapon arm
 # reaches for; nothing here changes the rules.
@@ -11,6 +12,8 @@ const SHOULDER := Vector3(0.25, 0.54, 0.02)     # from the hips
 const COLUMNS := 17                 # of the cloak, round the back from one arm to the other
 const CLOAK_ARC := 2.05             # radians to each side of straight behind
 const CLOAK_ROWS := [[0.70, 0.13], [0.61, 0.29], [0.30, 0.31], [-0.05, 0.37], [-0.38, 0.46]]   # [height from the hips, radius]
+const TRIM := 0.8                   # the gold hem starts this far down the cloak's last row
+const HAIR := 5                     # strands streaming back from under the crown
 
 
 var player                           # Player
@@ -18,6 +21,10 @@ var jaw: MeshInstance3D
 var palm_glow: MeshInstance3D
 var _cloak := ArrayMesh.new()
 var _cloak_mat: StandardMaterial3D
+var _trim_mat: StandardMaterial3D
+var _hair := ArrayMesh.new()
+var _hair_mat: StandardMaterial3D
+var _hair_tips: Array[Spring] = []
 
 var _was_floor := true
 var _fall := 0.0                     # speed of the fall so far
@@ -37,57 +44,119 @@ var _roll := 0.0                     # the weapon turned so its edge leads
 var _rise := 0.0                     # seconds left of being summoned
 var _gape := 0.0                     # jaw
 
-
 func _init() -> void:
 	name = "Skull"
-	var bone := Models.mat(Color("#e8e0c8"), 0, 0.6)
-	var robe := Models.mat(Color("#2a0a12"), 0, 0.95)
-	var boot := Models.mat(Color("#1c1418"), 0, 0.8)
-	var gold := Models.mat(Color("#c8a040"), 0, 0.4, 0.6)
+	var bone := Models.mat(Color("#d6cfba"), 0, 0.7)
+	var coat := Models.mat(Color("#2c2c34"), 0, 0.9)
+	var dark := Models.mat(Color("#1c1c22"), 0, 0.85)
+	var boot := Models.mat(Color("#141418"), 0, 0.8)
+	var leather := Models.mat(Color("#2e241e"), 0, 0.8)
+	var gold := Models.mat(Color("#d8a838"), 0, 0.35, 0.7)
 	body = Models.node("Body")
 	add_child(body)
-	Models.part(body, Models.cyl(0.17, 0.2, 0.26, 8), robe, Vector3(0, 0.02, 0))             # hips
-	Models.part(body, Models.cyl(0.2, 0.15, 0.4, 8), robe, Vector3(0, 0.35, 0))              # chest
-	for i in 3: Models.part(body, Models.box(0.27 - i * 0.03, 0.03, 0.05), bone, Vector3(0, 0.47 - i * 0.09, -0.17 + i * 0.012))   # ribs
-	Models.part(body, Models.cyl(0.205, 0.205, 0.06, 8), gold, Vector3(0, 0.13, 0))          # belt
+	Models.part(body, Models.cyl(0.17, 0.2, 0.26, 8), coat, Vector3(0, 0.02, 0))             # hips
+	Models.part(body, Models.cyl(0.2, 0.15, 0.4, 8), coat, Vector3(0, 0.35, 0))              # chest
+	for i in 3: Models.part(body, Models.sphere(0.025), dark, Vector3(0, 0.36 - i * 0.09, -0.19 + i * 0.006))   # buttons
+	Models.part(body, Models.cyl(0.205, 0.205, 0.06, 8), leather, Vector3(0, 0.13, 0))       # belt
+	Models.part(body, Models.box(0.09, 0.08, 0.03), gold, Vector3(0, 0.13, -0.205))          # buckle
 	Models.part(body, Models.cyl(0.05, 0.05, 0.16, 6), bone, Vector3(0, 0.61, 0))            # neck
-	for s in [-1, 1]: Models.part(body, Models.sphere(0.1), bone, Vector3(SHOULDER.x * s, SHOULDER.y, SHOULDER.z))
+	for s in [-1, 1]: Models.part(body, Models.sphere(0.1), coat, Vector3(SHOULDER.x * s, SHOULDER.y, SHOULDER.z))
+	# a short cape over the shoulders, hemmed in gold, under the fur; a medallion on a chain
+	Models.part(body, Models.cyl(0.29, 0.37, 0.17, 12), dark, Vector3(0, 0.44, 0.01), Vector3.ZERO, "Capelet")
+	Models.part(body, Models.cyl(0.372, 0.378, 0.035, 12), gold, Vector3(0, 0.36, 0.01))
+	Models.part(body, Models.cyl(0.05, 0.05, 0.02, 10), gold, Vector3(0, 0.385, -0.36), Vector3(PI / 2 - 0.35, 0, 0), "Medallion")
+	# a high collar behind the neck, edged in gold
+	Models.part(body, Models.box(0.32, 0.22, 0.03), dark, Vector3(0, 0.76, 0.14), Vector3(-0.3, 0, 0), "Collar")
+	Models.part(body, Models.box(0.33, 0.025, 0.04), gold, Vector3(0, 0.87, 0.175), Vector3(-0.3, 0, 0))
+	Models.part(body, _mantle(), cloth(Color("#cfcbc4")), Vector3.ZERO, Vector3.ZERO, "Mantle")
 
 	head = Models.node("Head")
 	head.position = Vector3(0, 0.78, -0.04)
 	body.add_child(head)
-	Models.part(head, Models.sphere(0.22), bone)
+	Models.part(head, Models.sphere(0.22), bone).scale = Vector3(0.95, 1.05, 1.08)     # the cranium, long
+	Models.part(head, Models.box(0.25, 0.03, 0.05), bone, Vector3(0, 0.08, -0.18), Vector3(0.25, 0, 0))    # brow
+	Models.part(head, Models.box(0.2, 0.07, 0.09), bone, Vector3(0, -0.12, -0.14))                          # upper jaw
+	for s in [-1, 1]: Models.part(head, Models.box(0.06, 0.05, 0.12), bone, Vector3(0.12 * s, -0.06, -0.14), Vector3(0, 0.3 * s, 0))   # cheekbones
 	jaw = Models.part(head, Models.box(0.24, 0.08, 0.2), bone, Vector3(0, -0.2, -0.05), Vector3.ZERO, "Jaw")
-	var socket := StandardMaterial3D.new()       # unlit, or the eyes turn it red
+	var socket := StandardMaterial3D.new()       # unlit, or the eye's light greys it
 	socket.albedo_color = Color.BLACK
 	socket.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	for s in [-1, 1]:
-		Models.part(head, Models.sphere(0.068), socket, Vector3(0.085 * s, 0.02, -0.175))
-		Models.part(head, Models.sphere(0.026), Models.mat(Color("#ff2010"), 4), Vector3(0.085 * s, 0.02, -0.225), Vector3.ZERO, "Eye")
-	_cloak_mat = cloth(Color("#7a0a14"))
-	Models.part(head, _hood(), _cloak_mat)
+	for s in [-1, 1]: Models.part(head, Models.sphere(0.068), socket, Vector3(0.085 * s, 0.02, -0.175))
+	Models.part(head, Models.box(0.045, 0.045, 0.03), socket, Vector3(0, -0.065, -0.21), Vector3(0, 0, PI / 4))   # nose
+	for i in 6:
+		var x := (i - 2.5) * 0.029
+		Models.part(head, Models.box(0.025, 0.045, 0.02), bone, Vector3(x, -0.165, -0.185))      # upper teeth
+		Models.part(jaw, Models.box(0.025, 0.04, 0.02), bone, Vector3(x, 0.05, -0.135))          # lower teeth
+	Models.part(head, Models.box(0.17, 0.05, 0.02), socket, Vector3(0, -0.175, -0.175))         # the dark behind them
+	Models.part(head, Models.sphere(0.032), Models.mat(Color("#fff6dc"), 3), Vector3(0.085, 0.02, -0.222), Vector3.ZERO, "Eye")   # one eye, the other socket empty
+	Models.part(head, _crown(), gold, Vector3(0, 0, 0), Vector3(-0.12, 0, 0.14), "Crown")
+	_hair_mat = Rig.cloth(Color("#dcd8d0"))
+	_hair_mat.emission_enabled = true
+	_hair_mat.emission = Color("#9aa4b8")
+	_hair_mat.emission_energy_multiplier = 0.3
+	Models.part(head, _hair, null, Vector3.ZERO, Vector3.ZERO, "Hair")
+	for i in HAIR: _hair_tips.append(Spring.new(Vector3.ZERO, 40.0 + 9.0 * (i % 3), 6.0))
 
+	_cloak_mat = cloth(Color("#2a2a32"))
+	_trim_mat = cloth(Color("#d8a838"))
+	_trim_mat.metallic = 0.6
+	_trim_mat.roughness = 0.4
 	Models.part(body, _cloak, null, Vector3.ZERO, Vector3.ZERO, "Cloak")
 	for i in COLUMNS:
 		_hem.append(Spring.new(Vector3.ZERO, 55.0 + 14.0 * (i % 3), 8.0))
 		_mid.append(Spring.new(Vector3.ZERO, 130.0, 14.0))
-	add_limbs(robe, bone, boot, robe, bone, bone)
+	add_limbs(coat, coat, boot, coat, coat, bone)
+	for s in 2:
+		# the coat's skirt hangs over each thigh to below the knee; gold cuffs at the wrists
+		Models.part(_thighs[s], Models.cyl(0.14, 0.1, 0.5, 6), coat, Vector3(0, 0.06, 0))
+		Models.part(_fores[s], Models.cyl(0.068, 0.058, 0.1, 8), gold, Vector3(0, 0.13, 0))
 	palm_glow = Models.part(self, Models.sphere(0.13), Models.mat(Color(1.0, 0.25, 1.0, 0.55), 4))
 	palm_glow.visible = false
 
 
-# A hood open at the front, drawn back to a drooping point.
-static func _hood() -> ArrayMesh:
-	var rows := [[-0.24, 0.27, 0.02], [0.0, 0.29, 0.02], [0.17, 0.23, 0.04], [0.29, 0.12, 0.1], [0.3, 0.0, 0.27]]   # [height, radius, how far back]
+# A crown with a jagged rim, sitting low on the skull.
+static func _crown() -> ArrayMesh:
+	const N := 14
 	var tris := PackedVector3Array()
-	for r in rows.size() - 1:
-		for i in 10:
-			var quad := []
+	for i in N:
+		var a0 := float(i) / N * TAU
+		var a1 := float(i + 1) / N * TAU
+		var am := (a0 + a1) / 2
+		var lo0 := Vector3(sin(a0) * 0.205, 0.07, cos(a0) * 0.205)
+		var lo1 := Vector3(sin(a1) * 0.205, 0.07, cos(a1) * 0.205)
+		var hi0 := Vector3(sin(a0) * 0.215, 0.16, cos(a0) * 0.215)
+		var hi1 := Vector3(sin(a1) * 0.215, 0.16, cos(a1) * 0.215)
+		tris.append_array([lo0, hi1, hi0, lo0, lo1, hi1])          # the band
+		var tall := 0.1 if i % 2 == 0 else 0.05                     # points, tall and short
+		if absf(angle_difference(am, PI)) < 0.3: tall = 0.13        # the front one tallest
+		var tip := Vector3(sin(am) * 0.235, 0.16 + tall, cos(am) * 0.235)
+		tris.append_array([hi0, hi1, tip])
+	var m := ArrayMesh.new()
+	facets(m, tris, null)
+	return m
+
+
+# A ruff of fur round the shoulders: high at the neck, bulging, a ragged lower edge.
+static func _mantle() -> ArrayMesh:
+	const N := 24
+	var rows := [[0.65, 0.13, 0.04], [0.59, 0.27, 0.02], [0.45, 0.36, 0.0]]     # [height, radius, back]
+	var tris := PackedVector3Array()
+	for i in N:
+		for r in rows.size() - 1:
+			var ring := []
 			for o in [[0, 0], [0, 1], [1, 1], [1, 0]]:
 				var row: Array = rows[r + o[0]]
-				var a := (float(i + o[1]) / 10 * 2 - 1) * 2.35
-				quad.append(Vector3(sin(a) * row[1], row[0], cos(a) * row[1] + row[2]))
-			tris.append_array([quad[0], quad[1], quad[2], quad[0], quad[2], quad[3]])
+				var j: int = i + o[1]
+				var a := float(j) / N * TAU
+				var y: float = row[0]
+				var rad: float = row[1]
+				if r + o[0] == rows.size() - 1:                     # tufts, longest over the shoulders
+					var shoulder := absf(sin(a))
+					var shag := fposmod(sin(j * 12.9898) * 43758.5453, 1.0)     # fixed, but uneven
+					y -= (0.03 + 0.06 * shoulder + 0.05 * shag) if j % 2 == 0 else 0.02 * shag
+					rad += (0.02 + 0.05 * shoulder + 0.03 * shag) if j % 2 == 0 else 0.0
+				ring.append(Vector3(sin(a) * rad, y, cos(a) * rad + row[2]))
+			tris.append_array([ring[0], ring[1], ring[2], ring[0], ring[2], ring[3]])
 	var m := ArrayMesh.new()
 	facets(m, tris, null)
 	return m
@@ -159,6 +228,7 @@ func update(dt: float) -> void:
 	body.rotation = Vector3(_lean.at.x + _flinch.at.x, _twist.at + sin(_phase * TAU) * 0.1 * _walk * run, _lean.at.z + _flinch.at.z) + shake
 
 	_pose_head(dt, dying, breath)
+	_pose_hair(dt, vel)
 	pose_legs(flat / speed if speed > 0.1 else Vector3.FORWARD, hip, vel.y, 0.05 if dying > 0 else 0.0)
 	_pose_weapon(dt)
 	_pose_arms(dt, run, dying)
@@ -264,15 +334,55 @@ func _pose_cloak(dt: float, vel: Vector3, run: float) -> void:
 			var d: Vector3 = [Vector3.ZERO, Vector3.ZERO, mid * 0.4, (mid + hem) * 0.5, hem][r]
 			p += d
 			p.y += d.length_squared() * 0.55                      # cloth does not stretch: out means up
-			if r == 4 and i % 2 == 1: p.y += 0.07                 # a ragged hem
+			if r == 4 and i % 2 == 1: p.y += 0.025                # the hem rises and falls a little
 			column.append(p)
 		grid.append(column)
+	# the last row splits where the gold hem begins
+	var last := CLOAK_ROWS.size() - 1
+	for i in COLUMNS:
+		var column: PackedVector3Array = grid[i]
+		column.insert(last, column[last - 1].lerp(column[last], TRIM))
+		grid[i] = column
 	var tris := PackedVector3Array()
+	var trim := PackedVector3Array()
 	for i in COLUMNS - 1:
-		for r in CLOAK_ROWS.size() - 1:
+		for r in last + 1:
 			var a: Vector3 = grid[i][r]
 			var b: Vector3 = grid[i + 1][r]
 			var c: Vector3 = grid[i + 1][r + 1]
 			var d: Vector3 = grid[i][r + 1]
-			tris.append_array([a, c, b, a, d, c])
+			(trim if r == last else tris).append_array([a, c, b, a, d, c])
 	facets(_cloak, tris, _cloak_mat)
+	facets(_cloak, trim, _trim_mat, false)
+
+
+# The hair: strands from under the back of the crown, blown out to one side, waving in a wind of their
+# own and dragged by running and falling. The tips lag on springs, so turns whip them round.
+func _pose_hair(dt: float, vel: Vector3) -> void:
+	var into := (body.transform.basis * head.transform.basis).orthonormalized().inverse()
+	var drag: Vector3 = into * (Vector3(-vel.x, -vel.y * 0.6, -vel.z) * 0.07).limit_length(0.45)
+	var tris := PackedVector3Array()
+	for i in HAIR:
+		var a := (float(i) / (HAIR - 1) * 2 - 1) * 0.8 + 0.35          # mostly from one side
+		var root := Vector3(sin(a) * 0.19, 0.05 + 0.03 * ((i * 2) % 3), cos(a) * 0.19)
+		var dir := Vector3(0.7 + sin(a) * 0.3, -0.25 - 0.1 * (i % 2), 0.8).normalized()    # blown to the side, as in a wind
+		var length := 0.5 + 0.1 * ((i * 5) % 3) + 0.15 * _run
+		var tip: Vector3 = _hair_tips[i].step(drag, dt)
+		var across := dir.cross(Vector3.UP).normalized()
+		var up := across.cross(dir)
+		var prev := root
+		for k in range(1, 6):
+			var f := k / 5.0
+			var wave := sin(_t * (3.0 + 5.0 * _run) - k * 1.1 + i * 1.7) * (0.035 + 0.03 * _run) * f
+			var p := root + dir * length * f + tip * f * f + (up * wave + across * wave * 0.5)
+			p.y += tip.length_squared() * f * 0.6                      # out means up
+			var w0 := 0.018 * (1.2 - (k - 1) / 5.0)
+			var w1 := 0.018 * (1.2 - f)
+			for side in [across, up]:                                   # crossed ribbons: seen from any side
+				var q0: Vector3 = prev - side * w0
+				var q1: Vector3 = prev + side * w0
+				var q2: Vector3 = p + side * w1
+				var q3: Vector3 = p - side * w1
+				tris.append_array([q0, q1, q2, q0, q2, q3])
+			prev = p
+	facets(_hair, tris, _hair_mat)

@@ -63,10 +63,20 @@ static func weapon(kind: int) -> Array:
 	var wood := mat(Color("#5a3818"), 0, 0.9)
 	var gold := mat(Color("#c8a040"), 0, 0.4, 0.6)
 	match kind:
-		1:   # sword: long, thin, thrusts well
-			part(root, box(0.07, 0.025, 1.35), steel, Vector3(0, 0, -0.8))
-			part(root, box(0.32, 0.05, 0.06), gold, Vector3(0, 0, -0.1))
-			part(root, cyl(0.03, 0.03, 0.22), mat(Color("#2040c0")), Vector3(0, 0, 0.02), Vector3(PI / 2, 0, 0))
+		1:   # sword: a rapier, long, thin, thrusts well, with a swept hilt
+			part(root, box(0.04, 0.018, 1.3), steel, Vector3(0, 0, -0.8))
+			part(root, cyl(0.0, 0.02, 0.12, 4), steel, Vector3(0, 0, -1.51), Vector3(-PI / 2, 0, 0))
+			part(root, cyl(0.012, 0.012, 0.36, 6), steel, Vector3(0, 0, -0.13), Vector3(0, 0, PI / 2))      # quillons
+			for s in [-1, 1]: part(root, sphere(0.022), steel, Vector3(0.18 * s, 0, -0.13))
+			var ring := TorusMesh.new()
+			ring.inner_radius = 0.045; ring.outer_radius = 0.06; ring.rings = 12; ring.ring_segments = 4
+			for s in [-1, 1]: part(root, ring, steel, Vector3(0.06 * s, 0, -0.2))
+			var bow := [Vector3(0, 0, -0.13), Vector3(0, 0.08, -0.1), Vector3(0, 0.11, -0.01), Vector3(0, 0.08, 0.09), Vector3(0, 0.015, 0.13)]
+			for i in bow.size() - 1:      # the knuckle bow, guard to pommel
+				var bar := part(root, cyl(0.009, 0.009, 1.0, 5), steel)
+				Rig.bone(bar, bow[i], bow[i + 1], true)
+			part(root, cyl(0.022, 0.026, 0.22, 6), mat(Color("#2e241e"), 0, 0.8), Vector3(0, 0, 0.01), Vector3(PI / 2, 0, 0))
+			part(root, sphere(0.035), steel, Vector3(0, 0, 0.14))
 			return [root, 1.5]
 		2:   # mace: short, a spiked ball
 			part(root, cyl(0.035, 0.035, 0.85), wood, Vector3(0, 0, -0.42), Vector3(PI / 2, 0, 0))
