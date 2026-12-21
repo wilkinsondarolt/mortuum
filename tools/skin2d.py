@@ -26,6 +26,10 @@ The pickups too: a freed soul is a wisp of soul-light with a hollow-eyed face ov
 and a potion a gold-edged flask whose colour tells what it gives, blood-red might, soul-blue the
 shield or gold the hammer, by the same frames that decide it in the rules.
 
+The doors keep the shape of the original's slots in the walls but become iron portcullises between
+gold rails, soul-light shimmering behind the bars and blazing white as they open; what comes out is
+a swirl of soul-mist and snow, dimming as it takes shape.
+
 It redraws the HUD's icons too, in the same style, each frame meaning what the original's did:
 the souls' pentagram filling with pale light, the cracking skull of the life meter, the flexing arm
 of might, the shield, the spells and the hourglass; and the title screen's corner skulls, which are
@@ -966,6 +970,62 @@ def potion(im, i):
     return finish(p, 'gold')                               # edged in gold, to shine on any floor
 
 
+# --- the doors ---
+
+def door(src, frame, opening):
+    """A door is a slot in the wall art, so it keeps the original's exact shape and dark bevel;
+    inside, an iron portcullis between gold rails, with soul-light shimmering behind the bars,
+    which blazes white as the door opens. Painted pixel by pixel, as small as it is."""
+    w, h = src.size
+    px = src.load()
+    out = Image.new('RGBA', (w, h), (0, 0, 0, 0))
+    dst = out.load()
+    tall = h > w
+    def lit(x, y):
+        r, g, b, a = px[x, y]
+        return a and r + g + b > 120
+    for y in range(h):
+        for x in range(w):
+            if not px[x, y][3]:
+                continue
+            if not lit(x, y):
+                dst[x, y] = PAL['outline'] + (255,)        # the original's bevel, kept
+                continue
+            s, t = (y, x) if tall else (x, y)              # along the door, across it
+            across = [k for k in range(w if tall else h) if lit(*((k, y) if tall else (x, k)))]
+            edge = t in (across[0], across[-1])
+            glow = 0.5 + 0.5 * math.sin(s * 0.42 - frame * 1.9 + t * 0.5)
+            if opening:
+                glow = min(1.0, glow * 0.5 + 0.45 + 0.3 * frame)
+            if edge:
+                col = 'gold_light' if opening and frame == 2 else ('gold' if (s + frame) % 9 else 'gold_light')
+            elif s % 7 in (0, 1) and not (opening and frame == 2):     # the bars
+                col = 'iron' if s % 7 == 0 else 'iron_dark'
+                if opening and frame == 1:
+                    col = 'soul_dark'
+            else:
+                col = 'snow' if glow > 0.92 else 'soul_light' if glow > 0.7 else 'soul' if glow > 0.38 else 'soul_dark'
+            dst[x, y] = PAL[col] + (255,)
+    return out
+
+
+def nascent(im, i, n):
+    """What comes out of a door before it is a soldier: a swirl of soul-mist and snow, dimming and
+    drawing in on itself as it takes shape."""
+    p = Icon(im['hx'], im['hy'], own=True)
+    x0, y0, x1, y1 = im['box']
+    cx, cy, r = (x0 + x1) / 2, (y0 + y1) / 2, min(x1 - x0, y1 - y0) / 2 - 1
+    ramp = [('soul', 'soul_light', 'snow'), ('soul_dark', 'soul', 'soul_light'), ('soul_dark', 'soul', 'soul_light'),
+            ('night', 'soul_dark', 'soul'), ('night_dark', 'night', 'soul_dark')][min(i, 4)]
+    p.ellipse(cx, cy, r, r, ramp[0])
+    p.ellipse(cx - r * 0.12, cy - r * 0.12, r * 0.72, r * 0.72, ramp[1])
+    for j in range(3):                                     # the swirl
+        t0 = j * 2 * math.pi / 3 + i * 0.9
+        p.line([(cx + r * 0.85 * q * math.cos(t0 + q * 2.2), cy + r * 0.85 * q * math.sin(t0 + q * 2.2)) for q in (k / 5 for k in range(1, 6))],
+               max(0.7, r * 0.14), ramp[2])
+    return finish(p, 'soul_dark' if i < 3 else 'outline')
+
+
 # --- the sheet ---
 
 HUD = {'pentagram': pentagram, 'lifemeter': lifemeter, 'muscle counter': None, 'shield': shield,
@@ -1148,6 +1208,22 @@ def main():
                             if id in drawn:
                                 continue
                             put(id, potion(box(id), i) if o['name'] == 'Potion' else soul_wisp(parts(id), i, anim == '3'))
+
+    # the doors and what comes out of them
+    for f in game['frames']:
+        for o in f['objects']:
+            if o and 'animations' in o and o['name'] in ('door', 'nascent'):
+                for anim, dirs in o['animations'].items():
+                    for e in dirs.values():
+                        for i, id in enumerate(e['frames']):
+                            if id in drawn:
+                                continue
+                            if o['name'] == 'nascent':
+                                put(id, nascent(box(id), i, len(e['frames'])))
+                                continue
+                            im = game['images'][id]
+                            src = sheets[im['s']].crop((im['x'], im['y'], im['x'] + im['w'], im['y'] + im['h']))
+                            put(id, (door(src, i, anim == '12'), (im['hx'], im['hy'])))
 
     # shelves, tallest first, on a sheet 1024 wide
     order = sorted(drawn, key=lambda k: (-drawn[k][0].height, k))
