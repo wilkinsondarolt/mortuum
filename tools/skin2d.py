@@ -22,6 +22,10 @@ fire, the Lightning bolt, the Gate's pentagram and the flash of casting), blasts
 a ring of snow round them, and the magicians' bolts, crystals and teleport discs in the colour of
 each army's magic.
 
+The pickups too: a freed soul is a wisp of soul-light with a hollow-eyed face over its shadow,
+and a potion a gold-edged flask whose colour tells what it gives, blood-red might, soul-blue the
+shield or gold the hammer, by the same frames that decide it in the rules.
+
 It redraws the HUD's icons too, in the same style, each frame meaning what the original's did:
 the souls' pentagram filling with pale light, the cracking skull of the life meter, the flexing arm
 of might, the shield, the spells and the hourglass; and the title screen's corner skulls, which are
@@ -902,6 +906,66 @@ def teleport(im, i, look):
     return finish(p, dark)
 
 
+# --- the pickups ---
+
+def soul_wisp(im, i, rising):
+    """A freed soul: a wisp of pale soul-light with a sorrowful face, hovering over its shadow;
+    rising, it gathers out of a spark."""
+    p = Icon(im['hx'], im['hy'], own=True)
+    bx0, by0, bx1, by1 = im['ball']
+    cx, w, h = (bx0 + bx1) / 2, bx1 - bx0, by1 - by0
+    if im.get('shadow'):
+        sx0, sy0, sx1, sy1 = im['shadow']
+        p.ellipse((sx0 + sx1) / 2, (sy0 + sy1) / 2, (sx1 - sx0) / 2, max(1.2, (sy1 - sy0) / 2), 'cape_dark', 'under')
+    r = min(w, h * 0.8) / 2
+    cy = by1 - r                                           # the head low, the flame rising off it
+    if r < 4:
+        p.ellipse(cx, cy, r, r, 'soul')
+        p.ellipse(cx - r * 0.2, cy - r * 0.2, r * 0.5, r * 0.5, 'soul_light')
+        return finish(p, 'soul_dark')
+    sway = math.sin(i * 1.7) * r * 0.25
+    flame = [(cx - r, cy), (cx - r * 0.8, cy - r * 0.9), (cx - r * 0.2 + sway, by0 + 1), (cx + r * 0.2 + sway * 0.4, cy - r * 1.1),
+             (cx + r * 0.75, cy - r * 0.95), (cx + r, cy)]
+    p.poly(flame, 'soul')
+    p.ellipse(cx, cy, r, r, 'soul')
+    p.ellipse(cx - r * 0.15, cy - r * 0.2, r * 0.75, r * 0.72, 'soul_light')
+    p.line([(cx - r * 0.1 + sway * 0.5, cy - r * 0.6), (cx - r * 0.2 + sway, by0 + 2.5)], max(0.8, r * 0.18), 'soul_light')
+    if not rising or i >= 2:                               # the face: hollow eyes and a mouth open in a moan
+        for side in (-1, 1):
+            p.ellipse(cx + side * r * 0.38, cy - r * 0.05, r * 0.2, r * 0.26, 'soul_dark')
+        p.ellipse(cx, cy + r * 0.5, r * 0.15, r * 0.22, 'soul_dark')
+    return finish(p, 'soul_dark')
+
+
+POTION = [('red', 'red_dark', 'glow_light')] * 5 + [('soul', 'soul_dark', 'soul_light')] * 4 + [('glow', 'glow_dark', 'glow_light')] * 3
+
+
+def potion(im, i):
+    """A round flask of smoky glass, edged and ringed in gold: blood-red is might, soul-blue the shield,
+    gold the hammer, as the frame it is caught on decides. It bubbles as it changes."""
+    p = Icon(im['hx'], im['hy'], own=True)
+    x0, y0, x1, y1 = im['box']
+    cx = (x0 + x1) / 2
+    r = (x1 - x0) / 2 - 1.5
+    cy = y1 - r - 1.5
+    mid, dark, light = POTION[i]
+    neck = max(2.0, r * 0.32)
+    p.poly([(cx - neck, cy - r * 0.6), (cx - neck, y0 + 3), (cx + neck, y0 + 3), (cx + neck, cy - r * 0.6)], 'slate')
+    p.ellipse(cx, cy, r, r, 'slate')                       # the glass, smoky
+    p.ellipse(cx + 0.5, cy + 0.5, r - 1.2, r - 1.2, 'slate_dark')
+    level = cy - r * (0.4 + 0.12 * math.sin(i * 1.3))
+    p.segment(cx, cy, r - 1.3, level, dark)
+    p.segment(cx, cy, r - 1.3, level + 1.4, mid)
+    for j in range(3):                                     # bubbles rising
+        bx = cx + (r - 3.5) * (2 * _hash(i, j) - 1) * 0.7
+        by = level + 2 + (cy + r - level - 4) * _hash(i, j, 2)
+        p.ellipse(bx, by, 0.9, 0.9, light)
+    p.line([(cx - r * 0.55, cy - r * 0.35), (cx - r * 0.35, cy - r * 0.62)], 1.0, 'snow')     # a glint
+    p.line([(cx - neck - 0.8, y0 + 5), (cx + neck + 0.8, y0 + 5)], 1.6, 'gold')               # the gold ring
+    p.poly([(cx - neck + 0.5, y0 + 4), (cx - neck + 0.2, y0 + 0.5), (cx + neck - 0.2, y0 + 0.5), (cx + neck - 0.5, y0 + 4)], 'wood')   # the cork
+    return finish(p, 'gold')                               # edged in gold, to shine on any floor
+
+
 # --- the sheet ---
 
 HUD = {'pentagram': pentagram, 'lifemeter': lifemeter, 'muscle counter': None, 'shield': shield,
@@ -1061,6 +1125,29 @@ def main():
                             put(id, orb2(box(id), i, LOOKS[name][look]))
                         else:
                             put(id, teleport(box(id), i, LOOKS[name][look]))
+
+    # the pickups: souls and potions
+    def parts(id):
+        """A soul's image, split into the soul (blue) and its shadow (grey) below."""
+        im = dict(game['images'][id])
+        crop = sheets[im['s']].crop((im['x'], im['y'], im['x'] + im['w'], im['y'] + im['h']))
+        blue, grey = Image.new('L', crop.size), Image.new('L', crop.size)
+        for y in range(crop.height):
+            for x in range(crop.width):
+                r, g, b, a = crop.getpixel((x, y))
+                if a:
+                    (blue if b > r + 40 else grey).putpixel((x, y), 255)
+        im['ball'], im['shadow'] = blue.getbbox(), grey.getbbox()
+        return im
+    for f in game['frames']:
+        for o in f['objects']:
+            if o and 'animations' in o and o['name'] in ('soul', 'Potion'):
+                for anim, dirs in o['animations'].items():
+                    for e in dirs.values():
+                        for i, id in enumerate(e['frames']):
+                            if id in drawn:
+                                continue
+                            put(id, potion(box(id), i) if o['name'] == 'Potion' else soul_wisp(parts(id), i, anim == '3'))
 
     # shelves, tallest first, on a sheet 1024 wide
     order = sorted(drawn, key=lambda k: (-drawn[k][0].height, k))

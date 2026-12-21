@@ -17,7 +17,7 @@ pale eye, a fur mantle and a gold-hemmed cape; in 3D, a snowy night) and **the 1
 red-hooded skull). Press **V** to switch, at any moment; the choice is remembered. `--classic`
 or `--king` pick one for a single run. Only the look changes, never the rules: in 2D the king's
 player, his enemies (a winter army of spearmen, crossbowmen and magicians, and a white-winged
-angel), the spells, HUD, panel, logo and title skulls are drawn over the original's, whose images still do
+angel), the spells, souls and potions, HUD, panel, logo and title skulls are drawn over the original's, whose images still do
 the colliding, and `tools/skin2d.py` draws them.
 
 ## Running it
