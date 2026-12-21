@@ -11,6 +11,12 @@ image for each of those, top-down like the originals, and writes them to one she
 the original image's id to its new one. The remake draws the new ones; collisions still use the
 originals, so the rules do not change. Each weapon is drawn as long as the original reaches.
 
+It redraws the enemies as a winter army, each army in the colour the original gave it, so a
+level's troops can still be told apart: spearmen in fur hats, kettle hats and great helms;
+hooded crossbowmen; robed magicians with a staff; the angel in gold on white wings; and the
+crossbow bolts. Every frame of theirs is drawn, as far ahead as the original's reaches, and the
+last level's crossbowmen still come dressed as magicians.
+
 It redraws the HUD's icons too, in the same style, each frame meaning what the original's did:
 the souls' pentagram filling with pale light, the cracking skull of the life meter, the flexing arm
 of might, the shield, the spells and the hourglass; and the title screen's corner skulls, which are
@@ -42,15 +48,29 @@ PALETTE = {
     'soul': '#9cc8f0', 'soul_light': '#e4f4ff', 'soul_dark': '#4a6a9c', 'sand': '#ece6d6',
     'red': '#d02830', 'red_dark': '#5a0c14',
 }
-PAL = {k: tuple(int(v[i:i + 2], 16) for i in (1, 3, 5)) for k, v in PALETTE.items()}
+# the enemies' own colours: each army's cloth, dark or bright enough to stand off the teal floors,
+# with a few bright ones for magic
+FOE_PALETTE = {
+    'rust': '#8a5430', 'rust_dark': '#56341e', 'moss': '#6e8060', 'moss_dark': '#46543e',
+    'plate': '#b4bcc8', 'plate_dark': '#6c7480', 'crimson': '#8c2632', 'crimson_dark': '#56141e',
+    'slate': '#6a707c', 'slate_dark': '#454a54', 'blue': '#2a3c72', 'blue_dark': '#18224a',
+    'robe': '#cdd2da', 'robe_dark': '#8d94a2', 'ember': '#b84a28', 'ember_dark': '#702818',
+    'night': '#26242e', 'night_dark': '#141218', 'violet': '#b45ae6', 'violet_light': '#f2c4ff',
+    'violet_dark': '#5c2484', 'skin': '#d6ad98', 'skin_dark': '#9a6e5e', 'snow': '#f4f8ff',
+}
+PAL = {k: tuple(int(v[i:i + 2], 16) for i in (1, 3, 5)) for k, v in (PALETTE | FOE_PALETTE).items()}
+BASE = [PAL[k] for k in PALETTE]                           # what the player and the HUD snap to
 
 
 class Pen:
     """Draws shapes given in the sprite's own frame (u ahead, v to its left, in pixels) turned to
     the angle `a` on a canvas SS times bigger."""
 
-    def __init__(self, a):
-        self.c, self.s = math.cos(a), math.sin(a)
+    def __init__(self, a, k=1.0, own=False):
+        self.c, self.s = math.cos(a) * k, math.sin(a) * k      # k: how big
+        self.k = k
+        self.own = own                                     # snap only to the colours it was drawn in
+        self.used = set()
         self.layers = {}
 
     def layer(self, name):
@@ -64,6 +84,7 @@ class Pen:
         return ((C + x) * SS, (C - y) * SS)
 
     def poly(self, pts, col, layer='main'):
+        self.used.add(col)
         self.layer(layer).polygon([self.pt(u, v) for u, v in pts], fill=PAL[col] + (255,))
 
     def ellipse(self, cu, cv, ru, rv, col, layer='main', n=28):
@@ -78,13 +99,14 @@ class Pen:
     def light(self):
         """The direction of the light in the sprite's frame."""
         x, y = LIGHT[0], -LIGHT[1]
-        return (x * self.c + y * self.s, -x * self.s + y * self.c)
+        return ((x * self.c + y * self.s) / self.k, (-x * self.s + y * self.c) / self.k)
 
     def line(self, pts, width, col, layer='main'):
+        self.used.add(col)
         d = self.layer(layer)
         q = [self.pt(u, v) for u, v in pts]
-        d.line(q, fill=PAL[col] + (255,), width=max(1, round(width * SS)), joint='curve')
-        r = width * SS / 2
+        d.line(q, fill=PAL[col] + (255,), width=max(1, round(width * self.k * SS)), joint='curve')
+        r = width * self.k * SS / 2
         for x, y in (q[0], q[-1]):
             d.ellipse((x - r, y - r, x + r, y + r), fill=PAL[col] + (255,))
 
@@ -98,7 +120,7 @@ def finish(pen, outline='outline', glow=None):
             continue
         im = pen.layers[name].resize((2 * C, 2 * C), Image.BOX)
         px = im.load()
-        cols = list(PAL.values())
+        cols = [PAL[c] for c in pen.used] if pen.own else BASE
         for y in range(2 * C):
             for x in range(2 * C):
                 r, g, b, a = px[x, y]
@@ -449,6 +471,223 @@ def hourglass(im, i):
     return finish(p, 'red_dark' if i >= 10 else 'outline')
 
 
+# --- the enemies ---
+#
+# The king's foes are a winter army: soldiers in hoods and helms with snow on their shoulders,
+# magicians in long robes, and a gold-armoured angel on white wings. Each army keeps the colour
+# the original gave it, darkened and cooled, so a level's troops can still be told apart.
+
+SPEAR_LOOK = [('rust', 'cap'), ('moss', 'kettle'), ('plate', 'helm')]
+BOW_LOOK = ['crimson', 'slate', 'blue']
+MAGE_LOOK = [('robe', 'soul', 1.0), ('ember', 'glow', 1.0), ('night', 'violet', 1.25)]
+
+
+def _hash(*k):
+    return (math.sin(sum(x * (12.9898 + 7.233 * i) for i, x in enumerate(k))) * 43758.5453) % 1.0
+
+
+def _blood(p, seed, r=10):
+    """Wounds: red spatter over the figure, different in each frame."""
+    for i in range(14):
+        t, d = _hash(seed, i, 1) * 2 * math.pi, r * math.sqrt(_hash(seed, i, 2))
+        s = 0.7 + 0.9 * _hash(seed, i, 3)
+        p.ellipse(-2 + d * math.cos(t), d * math.sin(t), s, s, 'red' if i % 3 else 'red_dark')
+
+
+def _soldier(p, cloth, step, swing=0.0):
+    """A body seen from above, as the originals are: broad across the shoulders, narrow front to
+    back, with boots stepping out ahead and a short cape behind. Returns where the shoulders are."""
+    dark = cloth + '_dark'
+    if step is not None:
+        for side, ahead in ((1, step == 0), (-1, step == 1)):
+            p.ellipse(5.5 if ahead else -1, 5 * side, 3.0, 2.2, 'boot')
+    p.poly([(1, -12.5), (-5 + swing, -13), (-7.5, -7), (-8.5, 0), (-7.5, 7), (-5 - swing, 13), (1, 12.5)], dark)
+    p.ellipse(-0.5, 0, 5.2, 12.2, cloth)
+    p.ellipse(-2.5, 0, 2.6, 9.5, dark)
+    return (-0.5, -10.5), (-0.5, 10.5)
+
+
+def _ruff(p, r=7.6):
+    """A ring of white fur round the neck, as the king's mantle has."""
+    pts = []
+    for i in range(22):
+        t = i * 2 * math.pi / 22
+        rr = r + (1.0 if i % 2 else 0.0) * (0.6 + 0.6 * _hash(i, r))
+        pts.append((-0.8 + rr * math.cos(t) * 0.8, rr * math.sin(t)))
+    p.poly(pts, 'fur_dark')
+    p.poly([(u * 0.92 + 0.2, v * 0.92) for u, v in pts], 'fur')
+
+
+def _arm(p, shoulder, hand, cloth, glove='leather'):
+    p.line([shoulder, hand], 4.0, cloth)
+    p.round(hand[0], hand[1], 1.9, glove)
+
+
+def spearman(a, look, anim, frame, reach, wounded=False):
+    """Walking with the spear held point-first at his right side; attacking, a thrust with both
+    hands, as far as the original's reaches."""
+    cloth, helm = SPEAR_LOOK[look]
+    p = Pen(a, own=True)
+    walk = anim == '1'
+    step = (0, None, 1, None)[frame % 4] if walk else None
+    rs, ls = _soldier(p, cloth, step, (1.5, 0, -1.5, 0)[frame % 4] if walk else 0)
+    if anim == '12':                                       # the thrust: tip ahead, shaft across the body
+        tip, tail = (reach, -2.0), (reach - 30, -10.0)
+    else:
+        tip, tail = (reach, -9.0), (reach - 25, -9.0)
+    def on(f): return (tail[0] + (tip[0] - tail[0]) * f, tail[1] + (tip[1] - tail[1]) * f)
+    p.line([tail, on(0.8)], 1.7, 'wood')
+    p.poly([on(0.78), (tip[0] - 2.5, tip[1] - 1.9), tip, (tip[0] - 2.5, tip[1] + 1.9)], 'steel')
+    if helm == 'helm':
+        p.line([on(0.76), on(0.79)], 2.3, 'gold')
+    _arm(p, rs, on(0.45), cloth)
+    if anim == '12':
+        _arm(p, ls, on(0.25), cloth)
+    else:
+        _arm(p, ls, (2 + (2.5, 0, -2.5, 0)[frame % 4], 11.5), cloth)
+    if helm == 'cap':                                      # a fur hat over a white ruff
+        p.ellipse(0, 0, 5.4, 5.4, 'fur_dark')
+        p.round(0.4, 0, 4.4, 'rust_dark')
+    elif helm == 'kettle':                                 # an iron kettle hat, wide brimmed
+        p.ellipse(0, 0, 7.4, 7.4, 'iron_dark')
+        p.round(0, 0, 4.8, 'iron')
+    else:                                                  # a steel great helm with a red crest
+        p.round(0, 0, 6.0, 'steel')
+        p.line([(4.6, -2.6), (4.6, 2.6)], 0.9, 'outline')  # the eye slit
+        p.line([(-7.5, 0), (2.5, 0)], 2.4, 'red')
+        p.line([(-6.5, 0), (1.5, 0)], 0.9, 'red_dark')
+    if wounded:
+        _blood(p, frame + 3 * look, 11)
+    return finish(p)
+
+
+def crossbowman(a, look, anim, frame, reach, wounded=False):
+    """A hooded archer holding his crossbow out ahead. Shooting: spanning it, laying the bolt,
+    aiming, and the string loosed."""
+    cloth = BOW_LOOK[look]
+    p = Pen(a, own=True)
+    walk = anim == '1'
+    _soldier(p, cloth, (0, 1)[frame % 2] if walk else None, (1.2, -1.2)[frame % 2] if walk else 0)
+    stage = frame if anim == '12' else 2                   # 0 spanning, 1 laid, 2 aimed, 3 loosed
+    front = reach - 1.5
+    bow = front - 3                                        # where the prod crosses the stock
+    p.line([(1, 0), (front, 0)], 2.6, 'wood')              # the stock
+    ends = [(bow - 4.0, -9), (bow - 4.0, 9)]
+    nut = bow - 9 if stage in (1, 2) else bow - 4.2
+    if stage == 0:
+        nut = bow - 6
+    p.line([ends[0], (nut, 0), ends[1]], 0.6, 'bone')     # the string
+    p.line([ends[0], (bow - 1.6, -5), (bow, 0), (bow - 1.6, 5), ends[1]], 1.6, 'steel_dark' if look != 2 else 'gold')
+    if stage in (1, 2):                                    # the bolt, laid on the stock
+        p.line([(nut, 0), (front + 1, 0)], 0.9, 'wood')
+        p.poly([(front + 0.5, -1.1), (front + 3, 0), (front + 0.5, 1.1)], 'steel')
+    _arm(p, (-1, -10.5), (nut - 1 if stage else bow - 5, -2.2), cloth)
+    _arm(p, (-1, 10.5), (bow - 2.5, 2.4), cloth)
+                                                           # the hood, peaked at the back
+    p.poly([(-4, -3.4), (-9, 0), (-4, 3.4)], cloth + '_dark')
+    p.round(-0.5, 0, 5.4, cloth)
+    p.ellipse(4.0, 0, 1.5, 2.8, 'skin_dark')               # the face under its edge
+    if wounded:
+        _blood(p, frame + 5 * look + 1, 11)
+    return finish(p)
+
+
+def magician(a, look, anim, frame, reach, wounded=False):
+    """A hooded magician in a long robe, a staff with a glowing stone at his right; casting, his
+    hands go up ahead of him in a burst of sparks."""
+    cloth, magic, k = MAGE_LOOK[look]
+    light = {'soul': 'soul_light', 'glow': 'glow_light', 'violet': 'violet_light'}[magic]
+    trim = {'robe': 'soul_dark', 'ember': 'gold', 'night': 'violet_dark'}[cloth]
+    p = Pen(a, k, own=True)
+    reach /= k
+    sway = math.sin(frame * 2.1) * 1.4
+    p.poly([(2, -14.5), (-6 + sway, -15), (-11, -9), (-12.5, 0), (-11, 9), (-6 - sway, 15), (2, 14.5)], trim)
+    p.poly([(1.5, -13.6), (-5.6 + sway, -14), (-10.2, -8.4), (-11.5, 0), (-10.2, 8.4), (-5.6 - sway, 14), (1.5, 13.6)], cloth + '_dark')
+    p.ellipse(-1.5, 0, 6.5, 13, cloth)                     # the robe, long and wide in the sleeves
+    p.ellipse(-4.5, 0, 3, 10, cloth + '_dark')
+    casting = anim == '12'
+    staff = (reach - 2, -10.5) if not casting else (reach - 6, -11)
+    p.line([(-12, -10.5), staff], 1.5, 'wood')
+    p.round(staff[0] + 1, staff[1], 2.1, magic)
+    if casting:
+        hands = [(reach - 5, -4), (reach - 5, 4)]
+        for i, (hu, hv) in enumerate(hands):
+            p.line([(-1, 9.5 * (1 if hv > 0 else -1)), (hu, hv)], 4.2, cloth)
+        burst = (reach - 1, 0)
+        for j in range(9):                                 # sparks, turning frame to frame
+            t = j * 2 * math.pi / 9 + frame * 0.6
+            r0, r1 = 2.5, 5.5 + 2.5 * _hash(frame, j)
+            p.line([(burst[0] + r0 * math.cos(t), r0 * math.sin(t)), (burst[0] + r1 * math.cos(t), r1 * math.sin(t))], 0.9, magic)
+        p.ellipse(*burst, 2.6, 2.6, light)
+        for hu, hv in hands:
+            p.round(hu, hv, 1.8, 'skin')
+    else:
+        p.line([(-1, -9.5), (staff[0] - 8, -10)], 4.2, cloth)
+        p.round(staff[0] - 8, -10, 1.8, 'skin')
+        p.line([(-1, 9.5), (3 + sway, 8.5)], 4.2, cloth)
+    p.round(0, 0, 6.4, cloth)                              # the hood, a deep cowl peaked behind
+    p.poly([(-4, -3.6), (-11, 0), (-4, 3.6)], cloth + '_dark')
+    p.ellipse(4.0, 0, 1.9, 3.0, 'outline')                 # the dark of the cowl, two eyes in it
+    for side in (-1, 1):
+        p.ellipse(4.6, 1.2 * side, 0.6, 0.6, light)
+    if wounded:
+        _blood(p, frame + 7 * look + 2, 11)
+    return finish(p)
+
+
+def angel(a, frame):
+    """Gold armour and a halo on white wings, flying head first: the wings out, swept back, then
+    reaching forward."""
+    p = Pen(a, own=True)
+    wing = [((-6, 24), (-15, 21), (-9, 4)), ((-24, 11), (-26, 5), (-10, 3.5)), ((12, 22), (1, 25), (-8, 4))][frame % 3]
+    for side in (-1, 1):
+        tip, back, root = [(u, v * side) for u, v in wing]
+        lead = (-3, 3.5 * side)
+        p.poly([lead, tip, back, root], 'fur_dark')
+        p.poly([lead, (tip[0] * 0.95 + 0.4, tip[1] * 0.95), (back[0] * 0.9, back[1] * 0.9), root], 'fur')
+        for f in (0.35, 0.6, 0.85):                        # feathers along the trailing edge
+            q = (tip[0] + (back[0] - tip[0]) * f, tip[1] + (back[1] - tip[1]) * f)
+            r = (root[0] + (lead[0] - root[0]) * 0.3, root[1] + (lead[1] - root[1]) * 0.3)
+            p.line([r, q], 0.6, 'fur_dark')
+        p.line([lead, tip], 1.3, 'gold')                   # the leading edge, gilded
+    p.poly([(-4, -5), (-24, -4), (-28, 0), (-24, 4), (-4, 5)], 'fur_dark')    # the robe trailing behind
+    p.poly([(-4, -4), (-22, -3), (-25, 0), (-22, 3), (-4, 4)], 'fur')
+    p.ellipse(-5, 0, 5, 6.2, 'gold_dark')                  # the breastplate
+    p.ellipse(-4.6, 0, 4.2, 5.4, 'gold')
+    p.round(0, 0, 3.6, 'gold_light')                       # the head, and the halo round it
+    p.line([(-0.5 + 5.2 * math.cos(t), 5.2 * math.sin(t)) for t in (i * math.pi / 10 for i in range(21))], 0.9, 'glow_light')
+    return finish(p, 'gold_dark')
+
+
+def bolt(a, look, back):
+    """A crossbow bolt in flight, as long as the original's; the last army's burn violet."""
+    p = Pen(a, own=True)
+    if look == 2:
+        p.ellipse(back * 0.5, 0, -back * 0.5 + 2, 2.6, 'violet_dark')
+        p.ellipse(1, 0, 4.5, 2.2, 'violet')
+        p.ellipse(2.5, 0, 2.2, 1.3, 'violet_light')
+        return finish(p, 'violet_dark')
+    p.line([(back + 2, 0), (6, 0)], 1.0, 'wood')
+    p.poly([(5, -1.6), (8.5, 0), (5, 1.6)], 'steel')
+    for s in (-1, 1):
+        p.poly([(back + 1, 0), (back - 0.5, 2.6 * s), (back + 4.5, 0.6 * s)], 'snow')
+    return finish(p)
+
+
+def splinters(frame):
+    """A bolt broken on armour: pieces flying apart."""
+    p = Pen(0, own=True)
+    for i in range(5):
+        t = i * 2 * math.pi / 5 + 0.4
+        r = 3 + frame * 3
+        u, v = r * math.cos(t), r * math.sin(t)
+        p.line([(u, v), (u + 2.5 * math.cos(t + 1.3 * i), v + 2.5 * math.sin(t + 1.3 * i))], 0.9, 'wood' if i % 2 else 'steel')
+    return finish(p)
+
+
+FOES = {'spearman': spearman, 'crossbowman': crossbowman, 'magician': magician}
+
+
 # --- the sheet ---
 
 HUD = {'pentagram': pentagram, 'lifemeter': lifemeter, 'muscle counter': None, 'shield': shield,
@@ -516,6 +755,47 @@ def main():
             made = HUD[name](im, i) if name != 'muscle counter' else might(im, i, len(ids))
             if made is not None:
                 put(id, made)
+
+    # the enemies: each army, in the order the levels bring them, its own look
+    def size(id, tip=True):
+        """How far ahead of its hotspot an original image goes (or behind it, not tip)."""
+        im = game['images'][id]
+        crop = sheets[im['s']].crop((im['x'], im['y'], im['x'] + im['w'], im['y'] + im['h']))
+        xs = [x - im['hx'] for y in range(im['h']) for x in range(im['w']) if crop.getpixel((x, y))[3]]
+        return max(xs) if tip else min(xs)
+    armies = {}
+    for fi, f in enumerate(game['frames'][2:], 2):
+        for o in f['objects']:
+            if o and o['name'] in list(FOES) + ['angel', 'crossbow bolt'] and 'animations' in o:
+                looks = armies.setdefault(o['name'], [])
+                if o['animations'] not in looks:
+                    looks.append(o['animations'])
+    for name, looks in armies.items():
+        for look, anims in enumerate(looks):
+            for anim, dirs in anims.items():
+                for d, e in dirs.items():
+                    for i, id in enumerate(e['frames']):
+                        if id in drawn:
+                            continue
+                        a = int(d) * math.pi / 16
+                        if name == 'angel':
+                            put(id, angel(a, i))
+                        elif name == 'crossbow bolt':
+                            put(id, splinters(i) if anim == '4' else bolt(a, look, size(dirs['0']['frames'][i], False)))
+                        else:
+                            reach = size(anims[anim]['0']['frames'][i])
+                            draw, kind = FOES[name], look
+                            if name == 'crossbowman' and look == 3:     # the last level's dress as magicians
+                                draw, kind = magician, 0
+                            put(id, draw(a, kind, anim if anim != '13' else '1', i, reach, wounded=anim == '13'))
+    title = game['frames'][0]['objects']                   # the title's three, looking down
+    for o in title:
+        if o and o['name'] in ('spearman', 'crossbow', 'wizard'):
+            for e in o['animations']['0'].values():
+                for id in e['frames']:
+                    if id not in drawn:
+                        draw = {'spearman': spearman, 'crossbow': crossbowman, 'wizard': magician}[o['name']]
+                        put(id, draw(24 * math.pi / 16, 0, '1', 0, {'spearman': 12, 'crossbow': 18, 'wizard': 12}[o['name']]))
 
     # shelves, tallest first, on a sheet 1024 wide
     order = sorted(drawn, key=lambda k: (-drawn[k][0].height, k))

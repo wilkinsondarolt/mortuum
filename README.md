@@ -16,7 +16,8 @@ Both remakes come in two looks: **the skeleton king** of our concept art (a crow
 pale eye, a fur mantle and a gold-hemmed cape; in 3D, a snowy night) and **the 1995 look** (the
 red-hooded skull). Press **V** to switch, at any moment; the choice is remembered. `--classic`
 or `--king` pick one for a single run. Only the look changes, never the rules: in 2D the king's
-player, HUD, panel, logo and title skulls are drawn over the original's, whose images still do
+player, his enemies (a winter army of spearmen, crossbowmen and magicians, and a white-winged
+angel), HUD, panel, logo and title skulls are drawn over the original's, whose images still do
 the colliding, and `tools/skin2d.py` draws them.
 
 ## Running it
