@@ -17,6 +17,11 @@ hooded crossbowmen; robed magicians with a staff; the angel in gold on white win
 crossbow bolts. Every frame of theirs is drawn, as far ahead as the original's reaches, and the
 last level's crossbowmen still come dressed as magicians.
 
+And it redraws the spells: the king's own in pale soul-light ringed with gold (the Dragon's
+fire, the Lightning bolt, the Gate's pentagram and the flash of casting), blasts in gold fire with
+a ring of snow round them, and the magicians' bolts, crystals and teleport discs in the colour of
+each army's magic.
+
 It redraws the HUD's icons too, in the same style, each frame meaning what the original's did:
 the souls' pentagram filling with pale light, the cracking skull of the life meter, the flexing arm
 of might, the shield, the spells and the hourglass; and the title screen's corner skulls, which are
@@ -272,8 +277,8 @@ class Icon(Pen):
     """Draws unturned, in the original image's own pixels (x right, y down), so the hotspot stays
     where the original's was."""
 
-    def __init__(self, hx, hy):
-        super().__init__(0)
+    def __init__(self, hx, hy, own=False):
+        super().__init__(0, own=own)
         self.hx, self.hy = hx, hy
 
     def pt(self, x, y):
@@ -688,6 +693,215 @@ def splinters(frame):
 FOES = {'spearman': spearman, 'crossbowman': crossbowman, 'magician': magician}
 
 
+# --- the spells ---
+#
+# The king's magic is soul-light, pale blue and white, ringed in gold as the HUD's pentagram is:
+# the Dragon breathes pale fire, Lightning is a white bolt, the Gate a gold-rimmed pentagram of
+# light. Blasts burn gold, and the frost of a shock wave is snow. The magicians' spells take the
+# colour of each army's magic.
+
+RAMP = {'soul': ('soul_dark', 'soul', 'soul_light'), 'glow': ('glow_dark', 'glow', 'glow_light'),
+        'violet': ('violet_dark', 'violet', 'violet_light'), 'ember': ('glow_dark', 'glow', 'glow_light'),
+        'crimson': ('red_dark', 'red', 'snow'), 'ice': ('soul_dark', 'soul', 'soul_light')}
+
+
+def flame(a, f, tip, tail, half, seed=0):
+    """A tongue of soul-fire flying ahead: a point behind, a broad flickering front."""
+    p = Pen(a, own=True)
+    dark, mid, light = RAMP['soul']
+    r = max(1.5, min(half, (tip - tail) * 0.5))
+    cu = tip - r
+    def shape(k, du=0.0):
+        pts = [(tail + (cu - tail) * (1 - k) + du, 0)]
+        for i in range(13):
+            t = -math.pi / 2 + i * math.pi / 12
+            lick = 1 + 0.18 * math.sin(i * 2.7 + f * 1.9 + seed) * (1 if i % 2 else -0.4)
+            pts.append((cu + du + r * k * math.cos(t) * lick, r * k * 1.05 * math.sin(t) * lick))
+        return pts
+    back = cu - r * 0.4
+    for j, side in enumerate((-1, 0, 1)):                  # tongues streaming back from the head
+        lag = (tip - tail) * (0.9 if side == 0 else 0.6 + 0.15 * math.sin(f * 2 + j + seed))
+        p.poly([(back + 1, side * r * 0.35 - r * 0.3), (cu - lag, side * r * 0.55 + 0.6 * math.sin(f + j)), (back + 1, side * r * 0.35 + r * 0.3)], dark)
+    p.poly(shape(1.0), dark)
+    p.poly(shape(0.78, 0.4), mid)
+    p.poly(shape(0.45, 0.9), light)
+    return finish(p, dark)
+
+
+def lightning(a, f, tip, tail, half):
+    """A white bolt, jagged and forking, from behind the hotspot to ahead of it."""
+    p = Pen(a, own=True)
+    n = 9
+    pts = [(tail + (tip - tail) * i / n, 0 if i in (0, n) else (half - 1.5) * 0.6 * (2 * _hash(f, i, 9) - 1)) for i in range(n + 1)]
+    fork = pts[4]
+    branch = [fork, (fork[0] + 5, fork[1] + (half - 1) * (1 if _hash(f, 4) > 0.5 else -1)), (fork[0] + 8, fork[1] + (half - 2) * (0.5 if _hash(f, 5) > 0.5 else -0.5))]
+    p.line(pts, 2.6, 'soul')
+    p.line(branch, 1.6, 'soul')
+    p.line(pts, 1.0, 'soul_light')
+    p.line(branch[:2], 0.7, 'soul_light')
+    return finish(p, 'soul_dark')
+
+
+def burst(im, i, n):
+    """A blast of gold fire: a ball swelling, then breaking up into curling wisps."""
+    p = Icon(im['hx'], im['hy'], own=True)
+    x0, y0, x1, y1 = im['box']
+    cx, cy, w, h = (x0 + x1) / 2, (y0 + y1) / 2, x1 - x0, y1 - y0
+    dark, mid, light = RAMP['glow']
+    if i < n // 2:                                         # the fireball
+        blobs = [(cx + (w / 2 - 3) * (2 * _hash(i, j, 1) - 1) * 0.7, cy + (h / 2 - 3) * (2 * _hash(i, j, 2) - 1) * 0.7,
+                  min(w, h) / 2 * (0.45 + 0.3 * _hash(i, j, 3))) for j in range(5)]
+        for col, k in ((dark, 1.0), (mid, 0.72), (light, 0.38)):
+            for x, y, r in blobs:
+                p.ellipse(x, y, r * k, r * k, col)
+        return finish(p, 'red_dark')
+    fade = (i - n // 2) / max(1, n - n // 2)              # wisps, thinning, uneven
+    for j, (t0, reach, curl) in enumerate(((0.3, 1.0, 1.7), (2.6, 0.7, -1.2), (4.2, 0.85, 1.1))):
+        pts = []
+        for k in range(7):
+            q = k / 6
+            rr = (0.2 + 0.8 * q) * reach * min(w, h) / 2
+            t = t0 + q * curl
+            pts.append((cx + rr * math.cos(t) * w / max(w, h), cy + rr * math.sin(t) * h / max(w, h)))
+        pts = pts[1 + int(fade * 3):]
+        if len(pts) > 1:
+            p.line(pts, max(0.8, 2.4 * (1 - fade)), mid)
+            p.ellipse(*pts[-1], 1.4 * (1 - fade) + 0.7, 1.4 * (1 - fade) + 0.7, light)
+    for j in range(3):                                     # embers drifting off
+        t = _hash(i, j, 5) * 2 * math.pi
+        rr = (0.4 + 0.5 * _hash(i, j, 6)) * min(w, h) / 2
+        p.ellipse(cx + rr * math.cos(t), cy + rr * math.sin(t), 0.9, 0.9, light)
+    return finish(p, 'red_dark')
+
+
+def frost_ring(im, i, n):
+    """A shock wave of powdered snow, widening and thinning out."""
+    p = Icon(im['hx'], im['hy'], own=True)
+    x0, y0, x1, y1 = im['box']
+    cx, cy = (x0 + x1) / 2, (y0 + y1) / 2
+    r = min(x1 - x0, y1 - y0) / 2 - 1.5
+    if r < 3:
+        p.ellipse(cx, cy, r + 1, r + 1, 'snow')
+        return finish(p, 'soul_dark')
+    fade = i / max(1, n - 1)
+    m = 18
+    for j in range(m):
+        if _hash(i, j, 4) < fade * 0.7:
+            continue                                       # more gone each frame
+        t = j * 2 * math.pi / m + _hash(i, j) * 0.3
+        s = (2.6 - 1.6 * fade) * (0.7 + 0.5 * _hash(i, j, 2))
+        p.ellipse(cx + r * math.cos(t), cy + r * math.sin(t), s, s, 'snow' if j % 3 else 'soul')
+    return finish(p, 'soul_dark')
+
+
+def pentacle(p, cx, cy, r, ring, star, width, rim=None):
+    if rim:
+        p.ellipse(cx, cy, r + width, r + width, rim)
+        p.ellipse(cx, cy, r - width, r - width, 'night')
+    else:
+        p.line([(cx + r * math.cos(t), cy + r * math.sin(t)) for t in (k * math.pi / 16 for k in range(33))], width, ring)
+    p.star(cx, cy + r * 0.06, r * 0.95, width * 0.8, star)
+
+
+def pentaflash(im, i):
+    """The flash round the skull as a spell is cast: a pentagram, dim and then blazing."""
+    p = Icon(im['hx'], im['hy'], own=True)
+    x0, y0, x1, y1 = im['box']
+    cx, cy, r = (x0 + x1) / 2, (y0 + y1) / 2, min(x1 - x0, y1 - y0) / 2 - 1.5
+    if i == 0:
+        pentacle(p, cx, cy, r, 'soul_dark', 'soul_dark', 1.3)
+    else:
+        pentacle(p, cx, cy, r, 'gold', 'soul_light', 1.7)
+    return finish(p, 'soul_dark')
+
+
+def gateway(im, i, n):
+    """The Gate: a spark that opens into a gold-rimmed disc of soul-light with a pentagram in it,
+    which flares once it is open."""
+    p = Icon(im['hx'], im['hy'], own=True)
+    x0, y0, x1, y1 = im['box']
+    cx, cy, r = (x0 + x1) / 2, (y0 + y1) / 2, min(x1 - x0, y1 - y0) / 2
+    if r < 5:
+        p.ellipse(cx, cy, r, r, 'soul')
+        p.ellipse(cx - 0.3, cy - 0.3, r * 0.5, r * 0.5, 'soul_light')
+        return finish(p, 'soul_dark')
+    flare = i == n - 2                                     # the brightest of the opened frames
+    p.ellipse(cx, cy, r - 0.5, r - 0.5, 'gold_dark')
+    p.ellipse(cx, cy, r - 1.6, r - 1.6, 'gold')
+    p.ellipse(cx, cy, r - 3.2, r - 3.2, 'soul_dark')
+    p.ellipse(cx - 0.5, cy - 0.5, r - 5.5, r - 5.5, 'soul' if not flare else 'soul_light')
+    if r > 9:
+        p.ellipse(cx - 1.5, cy - 1.5, (r - 5.5) * 0.55, (r - 5.5) * 0.55, 'soul_light' if not flare else 'snow')
+        p.star(cx, cy + 0.4, r - 4.5, max(1.0, r / 14), 'gold_light' if flare else 'gold')
+    return finish(p)
+
+
+def orb(im, i, look):
+    """The magicians' bolt: a ball of their magic, its flames turning frame to frame."""
+    p = Icon(im['hx'], im['hy'], own=True)
+    x0, y0, x1, y1 = im['box']
+    cx, cy, r = (x0 + x1) / 2, (y0 + y1) / 2, min(x1 - x0, y1 - y0) / 2 - 1
+    dark, mid, light = RAMP[look]
+    if look == 'ember':                                    # a spiked star of fire
+        for col, k in ((dark, 1.0), (mid, 0.7), (light, 0.38)):
+            pts = []
+            for j in range(16):
+                t = j * math.pi / 8 + i * math.pi / 16
+                pts.append((cx + r * k * (1.0 if j % 2 == 0 else 0.5) * math.cos(t), cy + r * k * (1.0 if j % 2 == 0 else 0.5) * math.sin(t)))
+            p.poly(pts, col)
+        return finish(p, 'red_dark')
+    if look == 'violet':                                   # a white heart in violet petals
+        for j in range(5):
+            t = j * 2 * math.pi / 5 + i * 0.5
+            p.ellipse(cx + r * 0.55 * math.cos(t), cy + r * 0.55 * math.sin(t), r * 0.42, r * 0.42, mid)
+        p.ellipse(cx, cy, r * 0.5, r * 0.5, 'snow')
+        return finish(p, dark)
+    pts = []                                               # a ball of flickering soul-fire
+    for j in range(20):
+        t = j * math.pi / 10
+        pts.append((cx + r * (0.82 + 0.18 * math.sin(j * 2.3 + i * 2.1)) * math.cos(t), cy + r * (0.82 + 0.18 * math.sin(j * 2.3 + i * 2.1)) * math.sin(t)))
+    p.poly(pts, dark)
+    p.ellipse(cx, cy, r * 0.68, r * 0.68, mid)
+    p.ellipse(cx - r * 0.15, cy - r * 0.15, r * 0.38, r * 0.38, light)
+    return finish(p, dark)
+
+
+def orb2(im, i, look):
+    """The magicians' second spell: a spinning shard of blood-red crystal, then a ball of ice,
+    then of violet glass."""
+    p = Icon(im['hx'], im['hy'], own=True)
+    x0, y0, x1, y1 = im['box']
+    cx, cy, w, h = (x0 + x1) / 2, (y0 + y1) / 2, x1 - x0, y1 - y0
+    dark, mid, light = RAMP[look]
+    if look == 'crimson':
+        a, b = w / 2 - 1, h / 2 - 1                        # long one way, then the other, as it spins
+        p.poly([(cx - a, cy), (cx - a * 0.3, cy - b), (cx + a * 0.3, cy - b), (cx + a, cy), (cx + a * 0.3, cy + b), (cx - a * 0.3, cy + b)], mid)
+        p.poly([(cx + a * 0.9, cy), (cx + a * 0.3, cy + b * 0.9), (cx - a * 0.2, cy + b * 0.9), (cx + a * 0.1, cy + b * 0.2)], dark)
+        p.poly([(cx - a * 0.4, cy - b * 0.1), (cx - a * 0.1, cy - b * 0.5), (cx + a * 0.15, cy - b * 0.35)], light)
+        return finish(p, dark)
+    r = min(w, h) / 2 - 1
+    p.ellipse(cx, cy, r, r, dark)
+    p.ellipse(cx + 0.6, cy + 0.6, r * 0.8, r * 0.8, mid)
+    t = i * 2.1
+    p.ellipse(cx + r * 0.3 * math.cos(t), cy + r * 0.3 * math.sin(t) * 0.5, r * 0.45, r * 0.3, dark)    # a cloud in the glass
+    p.ellipse(cx - r * 0.38, cy - r * 0.38, r * 0.26, r * 0.22, 'snow')
+    return finish(p)
+
+
+def teleport(im, i, look):
+    """Where a magician blinks away: a disc of his magic swirling."""
+    p = Icon(im['hx'], im['hy'], own=True)
+    x0, y0, x1, y1 = im['box']
+    cx, cy, w, h = (x0 + x1) / 2, (y0 + y1) / 2, x1 - x0, y1 - y0
+    dark, mid, light = RAMP[look]
+    p.ellipse(cx, cy, w / 2 - 0.5, h / 2 - 0.5, dark)
+    p.ellipse(cx, cy, w / 2 - 2, h / 2 - 2, mid)
+    for j in range(2):
+        t0 = j * math.pi + i * math.pi / 2
+        p.line([(cx + (w / 2 - 2) * s * math.cos(t0 + s * 2.6), cy + (h / 2 - 2) * s * math.sin(t0 + s * 2.6)) for s in (k / 6 for k in range(7))], 1.0, light)
+    return finish(p, dark)
+
+
 # --- the sheet ---
 
 HUD = {'pentagram': pentagram, 'lifemeter': lifemeter, 'muscle counter': None, 'shield': shield,
@@ -796,6 +1010,57 @@ def main():
                     if id not in drawn:
                         draw = {'spearman': spearman, 'crossbow': crossbowman, 'wizard': magician}[o['name']]
                         put(id, draw(24 * math.pi / 16, 0, '1', 0, {'spearman': 12, 'crossbow': 18, 'wizard': 12}[o['name']]))
+
+    # the spells, the player's and the magicians'
+    def box(id):
+        im = dict(game['images'][id])
+        im['box'] = sheets[im['s']].crop((im['x'], im['y'], im['x'] + im['w'], im['y'] + im['h'])).getbbox()
+        return im
+    def extent(id):
+        """Ahead, behind and to either side of the hotspot, facing right."""
+        im = game['images'][id]
+        crop = sheets[im['s']].crop((im['x'], im['y'], im['x'] + im['w'], im['y'] + im['h']))
+        px = [(x - im['hx'], y - im['hy']) for y in range(im['h']) for x in range(im['w']) if crop.getpixel((x, y))[3]]
+        return max(x for x, _ in px) + 0.5, min(x for x, _ in px) - 0.5, max(abs(y) for _, y in px) + 0.5
+    LOOKS = {'enemy spell': ['soul', 'glow', 'ember', 'ember', 'violet'], 'enemy spell 2': ['crimson', 'ice', 'violet'],
+             'teleporter': ['soul', 'glow', 'violet']}
+    magic = {}
+    for f in game['frames']:
+        for o in f['objects']:
+            if o and 'animations' in o and o['name'] in ('player spell', 'fireball', 'Explode', 'Explosion 3', 'pentaflash',
+                                                         'pentaflash 2', 'gateway', 'enemy spell', 'enemy spell 2', 'teleporter'):
+                looks = magic.setdefault(o['name'], [])
+                if o['animations'] not in looks:
+                    looks.append(o['animations'])
+    for name, looks in magic.items():
+        for look, anims in enumerate(looks):
+            for anim, dirs in anims.items():
+                for d, e in dirs.items():
+                    n = len(e['frames'])
+                    for i, id in enumerate(e['frames']):
+                        if id in drawn or name in ('Explode', 'Explosion 3', 'gateway') and box(id)['box'] is None:
+                            continue
+                        a = int(d) * math.pi / 16
+                        if name in ('player spell', 'fireball'):
+                            tip, tail, half = extent(dirs['0']['frames'][i])
+                            if anim == '12':
+                                put(id, lightning(a, i, tip, tail, half))
+                            else:
+                                put(id, flame(a, i, tip, tail, half, int(d)))
+                        elif name == 'Explode':
+                            put(id, burst(box(id), i, n))
+                        elif name == 'Explosion 3':
+                            put(id, frost_ring(box(id), i, n))
+                        elif name.startswith('pentaflash'):
+                            put(id, pentaflash(box(id), i))
+                        elif name == 'gateway':
+                            put(id, gateway(box(id), i, n))
+                        elif name == 'enemy spell':
+                            put(id, orb(box(id), i, LOOKS[name][look]))
+                        elif name == 'enemy spell 2':
+                            put(id, orb2(box(id), i, LOOKS[name][look]))
+                        else:
+                            put(id, teleport(box(id), i, LOOKS[name][look]))
 
     # shelves, tallest first, on a sheet 1024 wide
     order = sorted(drawn, key=lambda k: (-drawn[k][0].height, k))
