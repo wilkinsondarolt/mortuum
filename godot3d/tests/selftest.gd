@@ -720,4 +720,12 @@ func _looks() -> void:
 		check(rebuilt and dressed,
 			"V switches to the %s look in a level" % ("king's" if Models.king else "1995"))
 	check(Models.king == was, "and back")
+	# the sounds go with it, where tools/sound_king.py has made the king's (22 kHz, the 1995 ones 11)
+	if FileAccess.file_exists(main.data.dir.path_join("sounds_king/01_hit1.wav")):
+		var rates := []
+		for i in 2:
+			main._restyle(false)
+			rates.append([Models.king, (main.streams["hit1"] as AudioStreamWAV).mix_rate, (w.sounds["hit1"] as AudioStreamWAV).mix_rate])
+		var ok := rates.all(func(r): return r[1] == r[2] and r[1] == (22050 if r[0] else 11025))
+		check(ok, "and the sounds with it")
 

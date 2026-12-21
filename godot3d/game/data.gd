@@ -173,11 +173,15 @@ func grid(level: int) -> Dictionary:
 
 # --- sounds: 8-bit PCM with odd-sized chunks that Godot's own loader trips over ---
 
-func sound_streams() -> Dictionary:
+# The game's sounds by name; in the king's look the ones tools/sound_king.py made from them, where
+# it has (each falls back on the original).
+func sound_streams(king := false) -> Dictionary:
 	var out := {}
 	for h in game.sounds:
 		var s: Dictionary = game.sounds[h]
-		var w := _wav(dir.path_join(s.file))
+		var path := dir.path_join(s.file)
+		var his := dir.path_join(String(s.file).replace("sounds/", "sounds_king/"))
+		var w := _wav(his if king and FileAccess.file_exists(his) else path)
 		if w: out[s.name] = w
 	return out
 

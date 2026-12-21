@@ -24,14 +24,20 @@ snowy night. The texts take his colours. The original's images still do the coll
 dresses everything too: his enemies in winter cloth with fur collars, a gold-armoured angel, souls
 of soul-light, gold-ringed potions, soul-lit portcullis doors, the 2D winter arenas on the floor
 and walls of dark slate with snow lying on them; the HUD, menus and screens turn to slate,
-gold and soul-light, with the 2D king's sprites on the title and the game-over screen.
+gold and soul-light, with the 2D king's sprites on the title and the game-over screen. Both
+remakes also hear the king's look: `tools/sound_king.py` remakes every sound from the original's
+into a frozen night (his own voice deeper and hollow, his foes' breath frosting in a cold yard,
+blows cracking like ice, swings as gusts, spells ringing with bells, a great bell tolling as a game
+starts). Being made from the original's recordings, they live in `web/data/sounds_king/` beside
+the export, not in the repository.
 
 ## Running it
 
 You need the [original game](#getting-the-original) first. Then:
 
     npm install
-    npm run export      # writes web/data/ (game.json, image atlas, sounds), which every version reads
+    npm run export      # writes web/data/ (game.json, image atlas, sounds), which every version reads,
+                        # and the king's sounds made from them (npm run sounds remakes only those)
 
 The original, in the browser:
 

@@ -170,6 +170,7 @@ func sound(name: String) -> void:
 		p.volume_db = loudness(name)
 		add_child(p)
 		_players[name] = p
+	_players[name].stream = sounds[name]      # the look may have changed since
 	_players[name].play()      # a sample restarts, it never stacks
 
 

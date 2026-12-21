@@ -3,7 +3,8 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "export": "python3 tools/export.py original/drive_c/MORTUUM web/data",
+    "export": "python3 tools/export.py original/drive_c/MORTUUM web/data && python3 tools/sound_king.py web/data",
+    "sounds": "python3 tools/sound_king.py web/data",
     "serve": "python3 -m http.server 8642 -d web",
     "remake": "[ -d godot/.godot ] || ${GODOT:-godot} --headless --path godot --import >/dev/null 2>&1; ${GODOT:-godot} --path godot --",
     "test": "[ -d godot/.godot ] || ${GODOT:-godot} --headless --path godot --import >/dev/null 2>&1; ${GODOT:-godot} --headless --path godot --script res://tests/smoke.gd",

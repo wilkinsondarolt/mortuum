@@ -160,6 +160,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		king = not king                              # the look, not a rule: the game never hears it
 		var f := FileAccess.open(STYLE_FILE, FileAccess.WRITE)
 		if f: f.store_string("king" if king else "classic")
+		_load_sounds()
 		queue_redraw()
 		get_viewport().set_input_as_handled()
 		return
@@ -192,11 +193,14 @@ func _notification(what: int) -> void:
 
 # --- sound ---
 
+# The game's sounds by name; in the king's look the ones tools/sound_king.py made from them, where
+# it has (each falls back on the original).
 func _load_sounds() -> void:
 	for h in data.game.sounds:
 		var s: Dictionary = data.game.sounds[h]
 		var path := data.dir.path_join(s.file)
-		var stream := _wav(path)
+		var his := data.dir.path_join(String(s.file).replace("sounds/", "sounds_king/"))
+		var stream := _wav(his if king and FileAccess.file_exists(his) else path)
 		if stream: streams[s.name] = stream
 
 
@@ -245,6 +249,7 @@ func _play(name: String) -> void:
 		p.volume_db = loudness(name)
 		add_child(p)
 		players[name] = p
+	players[name].stream = streams[name]      # the look may have changed since
 	players[name].play()
 
 

@@ -75,13 +75,13 @@ func _ready() -> void:
 		if OS.get_cmdline_user_args().has("--selftest"): get_tree().quit(1)
 		return
 	data = GameData.new(dir)
-	streams = data.sound_streams()
 	if FileAccess.file_exists(HIGH_SCORE_FILE): high_score = int(FileAccess.get_file_as_string(HIGH_SCORE_FILE))
 	var args := OS.get_cmdline_user_args()
 	Models.king = FileAccess.get_file_as_string(STYLE_FILE).strip_edges() != "classic" if FileAccess.file_exists(STYLE_FILE) else true
 	if args.has("--classic"): Models.king = false
 	elif args.has("--king"): Models.king = true
 	UI.look(Models.king)
+	streams = data.sound_streams(Models.king)
 	seed = _arg(args, "--seed", -1)
 	demo = args.has("--demo")
 	if args.has("--shot"):
@@ -196,6 +196,7 @@ func play(name: String) -> void:
 		p.volume_db = World.loudness(name)
 		add_child(p)
 		_players[name] = p
+	_players[name].stream = streams[name]      # the look may have changed since
 	_players[name].play()
 
 
@@ -215,6 +216,7 @@ func _capture(on: bool) -> void:
 func _restyle(keep := true) -> void:
 	Models.king = not Models.king
 	UI.look(Models.king)
+	streams.merge(data.sound_streams(Models.king), true)     # in place: the world holds the same one
 	var f := FileAccess.open(STYLE_FILE, FileAccess.WRITE) if keep else null
 	if f: f.store_string("king" if Models.king else "classic")
 	if _title_arena: (_title_arena as Arena).restyle()
