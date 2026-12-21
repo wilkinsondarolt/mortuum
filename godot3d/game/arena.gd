@@ -118,28 +118,88 @@ func _rects() -> Array[Rect2i]:
 	return out
 
 
+# Snow at night, as in the concept art: cold grey light with little colour left but the gold,
+# a white fog lying low on the floor, and snow drifting down round whoever is looking.
 func _lights() -> void:
 	var env := Environment.new()
 	env.background_mode = Environment.BG_COLOR
-	env.background_color = Color("#050308")
+	env.background_color = Color("#0a0b0e")
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	env.ambient_light_color = Color("#4a3a50")
-	env.ambient_light_energy = 0.9
+	env.ambient_light_color = Color("#5a6270")
+	env.ambient_light_energy = 0.7
 	env.fog_enabled = true
-	env.fog_light_color = Color("#1a0c18")
-	env.fog_density = 0.012
+	env.fog_light_color = Color("#8c94a0")
+	env.fog_light_energy = 0.9
+	env.fog_density = 0.008
+	env.fog_sky_affect = 0.0
+	env.fog_height = 1.0                 # thick below this, thinning above
+	env.fog_height_density = 0.55
 	env.glow_enabled = true
 	env.glow_intensity = 0.8
 	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
+	env.adjustment_enabled = true
+	env.adjustment_saturation = 0.35
 	var we := WorldEnvironment.new()
 	we.environment = env
 	add_child(we)
 	var moon := DirectionalLight3D.new()
-	moon.light_color = Color("#c8b8e0")
-	moon.light_energy = 0.9
+	moon.light_color = Color("#dfe6f2")
+	moon.light_energy = 1.1
 	moon.shadow_enabled = true
 	moon.rotation_degrees = Vector3(-60, 30, 0)
 	add_child(moon)
+	_snow = _snowfall()
+	add_child(_snow)
+
+
+var _snow: GPUParticles3D
+
+
+# Flakes fall from a box over what the camera sees and blow sideways; the box follows the camera,
+# the flakes once fallen do not.
+static func _snowfall() -> GPUParticles3D:
+	var p := GPUParticles3D.new()
+	p.name = "Snow"
+	p.amount = 3500
+	p.lifetime = 4.0
+	p.preprocess = 4.0
+	p.visibility_aabb = AABB(Vector3(-20, -16, -20), Vector3(40, 26, 40))
+	var m := ParticleProcessMaterial.new()
+	m.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_BOX
+	m.emission_box_extents = Vector3(10, 0.5, 9)
+	m.direction = Vector3(0.45, -1, 0.15)
+	m.spread = 12
+	m.initial_velocity_min = 1.6
+	m.initial_velocity_max = 2.6
+	m.gravity = Vector3(0.4, -0.5, 0.1)    # the wind, and a slow fall (turbulence would hold them up)
+	m.scale_min = 0.5
+	m.scale_max = 1.4
+	p.process_material = m
+	var flake := QuadMesh.new()
+	flake.size = Vector2(0.06, 0.13)          # a little streaked by the fall
+	var look := StandardMaterial3D.new()
+	look.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	look.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
+	look.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	look.albedo_color = Color(0.92, 0.94, 1.0, 0.85)
+	var soft := GradientTexture2D.new()      # round, soft-edged
+	soft.width = 16; soft.height = 16
+	soft.fill = GradientTexture2D.FILL_RADIAL
+	soft.fill_from = Vector2(0.5, 0.5); soft.fill_to = Vector2(0.5, 0.0)
+	soft.gradient = Gradient.new()
+	soft.gradient.set_color(0, Color.WHITE); soft.gradient.set_color(1, Color(1, 1, 1, 0))
+	look.albedo_texture = soft
+	flake.material = look
+	p.draw_pass_1 = flake
+	return p
+
+
+func _process(_dt: float) -> void:
+	var cam := get_viewport().get_camera_3d() if is_inside_tree() else null
+	if not _snow or not cam: return
+	var ahead := -cam.global_basis.z
+	ahead = Vector3(ahead.x, 0, ahead.z).normalized()
+	_snow.global_position = cam.global_position + ahead * 7 + Vector3(-1.5, 5, 0)    # ahead, and upwind
 
 
 # --- questions about the floor plan ---
