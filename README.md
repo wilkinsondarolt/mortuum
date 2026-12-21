@@ -7,9 +7,10 @@ reverse engineers it so it can be played today, in three ways:
   runtime written in JavaScript that reads the frames, objects and events of `MORT10.GAM`.
 - **`godot/`** is a hand-written remake in Godot 4. It uses the original's sounds, level layouts and
   art, all but the player's, and the rules are reimplemented directly from the decoded event
-  lists. It adds pause, a help screen, a saved high score and a skippable intro. The player is
-  drawn as the skeleton king of our concept art (`--classic` brings back the original); the
-  sprites come from `tools/skin2d.py`, and collisions still use the original images.
+  lists. It adds pause, a help screen, a saved high score and a skippable intro. The player, the
+  HUD's icons and the title's skulls are drawn as the skeleton king of our concept art
+  (`--classic` brings back the original); they come from `tools/skin2d.py`, and collisions still
+  use the original images.
 - **`godot3d/`** reimagines the remake in 3D: a third-person skull in low-poly arenas built from
   each level's wall layout, with jump, dash and a weapon you can swap between hands. Spearmen
   poke, crossbowmen shoot, magicians blink and cast, as in the original, and its title,

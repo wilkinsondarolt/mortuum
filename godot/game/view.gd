@@ -9,7 +9,7 @@
 #   --shot FILE      save a screenshot after --ticks N updates (default 150), then quit;
 #                    --print-state also prints the clock, score, kills and souls at that moment
 #   --train          be a trainer worker: read games to play from stdin (see tools/evolve.mjs)
-#   --classic        draw the player as the 1995 original did, not as the skeleton king of art/
+#   --classic        draw the player, HUD and title skulls as the 1995 original did, not as art/ has them
 extends Node2D
 
 const KEY_NAMES := {
