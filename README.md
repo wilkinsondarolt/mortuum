@@ -23,7 +23,8 @@ snowy night. The texts take his colours. The original's images still do the coll
 `tools/skin2d.py` draws the sprites and `tools/arena2d.py` the backgrounds. In 3D the king's look
 dresses everything too: his enemies in winter cloth with fur collars, a gold-armoured angel, souls
 of soul-light, gold-ringed potions, soul-lit portcullis doors, the 2D winter arenas on the floor
-and walls of dark slate with snow lying on them.
+and walls of dark slate with snow lying on them; the HUD, menus and screens turn to slate,
+gold and soul-light, with the 2D king's sprites on the title and the game-over screen.
 
 ## Running it
 

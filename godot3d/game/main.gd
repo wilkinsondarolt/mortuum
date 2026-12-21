@@ -54,6 +54,7 @@ var _title_cam: Camera3D
 var _title_arena: Node3D
 var _shot := ""
 var _shot_ticks := 300
+var _shot_show := ""        # help, pause or over: a screen to open shortly before the shot, to see it
 
 
 func _ready() -> void:
@@ -80,11 +81,13 @@ func _ready() -> void:
 	Models.king = FileAccess.get_file_as_string(STYLE_FILE).strip_edges() != "classic" if FileAccess.file_exists(STYLE_FILE) else true
 	if args.has("--classic"): Models.king = false
 	elif args.has("--king"): Models.king = true
+	UI.look(Models.king)
 	seed = _arg(args, "--seed", -1)
 	demo = args.has("--demo")
 	if args.has("--shot"):
 		_shot = args[args.find("--shot") + 1]
 		_shot_ticks = _arg(args, "--ticks", 300)
+		if args.has("--show"): _shot_show = args[args.find("--show") + 1]
 	if args.has("--selftest"):
 		var t = load("res://tests/selftest.gd").new()
 		add_child(t)
@@ -211,6 +214,7 @@ func _capture(on: bool) -> void:
 # The skeleton king in the snow, or the 1995 look: switched at once wherever you are, and kept.
 func _restyle(keep := true) -> void:
 	Models.king = not Models.king
+	UI.look(Models.king)
 	var f := FileAccess.open(STYLE_FILE, FileAccess.WRITE) if keep else null
 	if f: f.store_string("king" if Models.king else "classic")
 	if _title_arena: (_title_arena as Arena).restyle()
@@ -344,6 +348,11 @@ func _physics_process(dt: float) -> void:
 		_pitch = 0
 	if _shot != "":
 		_shot_ticks -= 1
+		if _shot_ticks == 60 and _shot_show != "":
+			match _shot_show:
+				"help": help = true
+				"pause": if world: _pause(true)
+				"over": if world: _game_over(false)
 		if _shot_ticks == 0: _take_shot()
 
 

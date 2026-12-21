@@ -1,20 +1,82 @@
 # The look shared by every flat screen (hud.gd and stage.gd): dark cut-cornered plates edged in
 # tarnished bronze, lapidary capitals over a book face, and icons drawn from shapes. Everything
-# draws on the CanvasItem passed as `on`, in whatever transform it has set.
+# draws on the CanvasItem passed as `on`, in whatever transform it has set. The colours follow the
+# look chosen (look()): the 1995 one's crypt purples and bronze, or the king's slate, gold and
+# soul-light.
 class_name UI
 extends RefCounted
 
-const INK := Color("#0d0812")          # plate fill
-const PLATE := Color("#231828")        # its lighter top
-const BRONZE := Color("#a3855a")       # edges
-const BRONZE_DIM := Color("#54432f")
-const BONE := Color("#ece2cc")         # main text
-const ASH := Color("#a497ad")          # quiet text
-const BLOOD := Color("#a8121f")
-const BLOOD_HOT := Color("#ff3b46")
-const EMBER := Color("#f2b74a")        # highlights
-const SOUL := Color("#6fb4ff")
-const STEEL := Color("#b9c6dc")
+static var INK: Color          # plate fill
+static var PLATE: Color        # its lighter top
+static var BRONZE: Color       # edges
+static var BRONZE_DIM: Color
+static var BONE: Color         # main text
+static var ASH: Color          # quiet text
+static var BLOOD: Color
+static var BLOOD_HOT: Color
+static var EMBER: Color        # highlights
+static var SOUL: Color
+static var STEEL: Color
+static var ACCENT: Color       # a lit button's glow and the mark under the open page's
+static var SHADE: Color        # behind text and over the scene: the darkest dark, its alpha unused
+static var KEY: Color          # a keycap's face and edge
+static var KEY_EDGE: Color
+static var BUTTON: Array       # a button's top and bottom; lit, the same
+static var BUTTON_LIT: Array
+static var KING := false
+
+const LOOKS := {
+	classic = {
+		INK = "#0d0812", PLATE = "#231828", BRONZE = "#a3855a", BRONZE_DIM = "#54432f", BONE = "#ece2cc",
+		ASH = "#a497ad", BLOOD = "#a8121f", BLOOD_HOT = "#ff3b46", EMBER = "#f2b74a", SOUL = "#6fb4ff",
+		STEEL = "#b9c6dc", ACCENT = "#ff3b46", SHADE = "#050009", KEY = "#2c2233", KEY_EDGE = "#8d8296",
+		BUTTON = ["#2e2336", "#140d1a"], BUTTON_LIT = ["#4a1c28", "#1c0c14"],
+	},
+	# the king's: cold slate plates, gold edges, snow-white text and soul-light for what is lit
+	king = {
+		INK = "#0c0e13", PLATE = "#232934", BRONZE = "#c9a04a", BRONZE_DIM = "#5e4a26", BONE = "#eef2f8",
+		ASH = "#94a0b2", BLOOD = "#a8121f", BLOOD_HOT = "#ff3b46", EMBER = "#ffd36a", SOUL = "#9cc8f0",
+		STEEL = "#c4d0e2", ACCENT = "#9cc8f0", SHADE = "#020408", KEY = "#252b36", KEY_EDGE = "#8a96a8",
+		BUTTON = ["#262c38", "#10131a"], BUTTON_LIT = ["#1c3048", "#0b131e"],
+	},
+}
+
+
+# Takes up the colours of a look; the screens redraw every frame and pick them up from there.
+static func look(king: bool) -> void:
+	KING = king
+	var p: Dictionary = LOOKS.king if king else LOOKS.classic
+	INK = Color(p.INK); PLATE = Color(p.PLATE); BRONZE = Color(p.BRONZE); BRONZE_DIM = Color(p.BRONZE_DIM)
+	BONE = Color(p.BONE); ASH = Color(p.ASH); BLOOD = Color(p.BLOOD); BLOOD_HOT = Color(p.BLOOD_HOT)
+	EMBER = Color(p.EMBER); SOUL = Color(p.SOUL); STEEL = Color(p.STEEL); ACCENT = Color(p.ACCENT)
+	SHADE = Color(p.SHADE); KEY = Color(p.KEY); KEY_EDGE = Color(p.KEY_EDGE)
+	BUTTON = [Color(p.BUTTON[0]), Color(p.BUTTON[1])]
+	BUTTON_LIT = [Color(p.BUTTON_LIT[0]), Color(p.BUTTON_LIT[1])]
+	_boxes.clear()
+
+
+static func _static_init() -> void:
+	look(false)
+
+
+# A colour of the original's in the king's look, as the 2D remake has them: reds stay, warm ones go
+# gold, cold ones soul-light, greys take a little of it. The 1995 look leaves them be.
+static func tint(c: Color) -> Color:
+	if not KING: return c
+	var out: Color
+	if c.s < 0.25: out = c.lerp(Color("#e4f4ff"), 0.25)
+	elif c.h < 0.05 or c.h >= 0.93: out = Color("#d0404e")
+	elif c.h < 0.19: out = Color("#ffe8a0") if c.v > 0.9 and c.s < 0.6 else Color("#e0b040")
+	elif c.h < 0.45: out = Color("#e4f4ff")
+	elif c.h < 0.72: out = SOUL
+	else: out = Color("#c8a0f0")
+	out.a = c.a
+	return out
+
+
+# The darkest dark of the look, at `alpha`.
+static func shade(alpha: float) -> Color:
+	return Color(SHADE, alpha)
 
 static var _fonts := {}
 static var _textures := {}
@@ -57,14 +119,14 @@ static func text(on: CanvasItem, t: String, pos: Vector2, size: int, color: Colo
 	elif align == HORIZONTAL_ALIGNMENT_RIGHT:
 		x -= 2000; w = 2000
 	if edge > 0:
-		on.draw_string_outline(f, Vector2(x, pos.y + 1), t, align, w, size, edge, Color(0.02, 0, 0.04, color.a * 0.75))
+		on.draw_string_outline(f, Vector2(x, pos.y + 1), t, align, w, size, edge, shade(color.a * 0.75))
 	on.draw_string(f, Vector2(x, pos.y), t, align, w, size, color)
 
 
 # Wrapped text in a column `wide`; pos.y is the first baseline. Returns the height it took.
 static func paragraph(on: CanvasItem, t: String, pos: Vector2, wide: float, size: int, color: Color, align := HORIZONTAL_ALIGNMENT_LEFT, kind := "body") -> float:
 	var f := font(kind)
-	on.draw_multiline_string_outline(f, pos + Vector2(0, 1), t, align, wide, size, -1, 4, Color(0.02, 0, 0.04, color.a * 0.75))
+	on.draw_multiline_string_outline(f, pos + Vector2(0, 1), t, align, wide, size, -1, 4, shade(color.a * 0.75))
 	on.draw_multiline_string(f, pos, t, align, wide, size, -1, color)
 	return f.get_multiline_string_size(t, align, wide, size).y
 
@@ -150,7 +212,7 @@ static func keycap_width(label: String, high := 18.0) -> float:
 static func keycap(on: CanvasItem, label: String, pos: Vector2, high := 18.0, lit := true) -> float:
 	var size := int(high * 0.62)
 	var w := keycap_width(label, high)
-	on.draw_style_box(_box("key", Color("#2c2233"), Color("#8d8296"), 4), Rect2(pos.x, pos.y - high / 2, w, high))
+	on.draw_style_box(_box("key", KEY, KEY_EDGE, 4), Rect2(pos.x, pos.y - high / 2, w, high))
 	var f := font("bold")
 	on.draw_string(f, Vector2(pos.x, pos.y + size * 0.36), label, HORIZONTAL_ALIGNMENT_CENTER, w, size, BONE if lit else ASH)
 	return w
@@ -161,16 +223,16 @@ static func keycap(on: CanvasItem, label: String, pos: Vector2, high := 18.0, li
 static func button(on: CanvasItem, r: Rect2, label: String, hover := false, on_page := false, off := false, size := 18) -> void:
 	var pts := cut_rect(r, 8)
 	if hover and not off:
-		on.draw_texture_rect(glow(), r.grow_individual(30, 22, 30, 22), false, Color(BLOOD_HOT, 0.3))
-		_shade(on, pts, r, Color("#4a1c28"), Color("#1c0c14"))
-	else: _shade(on, pts, r, Color("#2e2336", 0.94), Color("#140d1a", 0.94))
+		on.draw_texture_rect(glow(), r.grow_individual(30, 22, 30, 22), false, Color(ACCENT, 0.3))
+		_shade(on, pts, r, BUTTON_LIT[0], BUTTON_LIT[1])
+	else: _shade(on, pts, r, Color(BUTTON[0], 0.94), Color(BUTTON[1], 0.94))
 	var edge := EMBER if hover and not off else BRONZE if on_page else BRONZE_DIM.lightened(0.15)
 	_outline(on, cut_rect(r.grow(-3.5), 6), Color(edge, 0.25), 1.0)
 	_outline(on, pts, edge, 1.5)
 	var col := Color(ASH, 0.45) if off else EMBER if hover or on_page else BONE
 	var mid := r.get_center()
 	text(on, label, Vector2(mid.x + 1, mid.y + size * 0.36), size, col, HORIZONTAL_ALIGNMENT_CENTER, "display", 3)
-	if on_page: on.draw_line(Vector2(r.position.x + 14, r.end.y - 6), Vector2(r.end.x - 14, r.end.y - 6), Color(BLOOD_HOT, 0.9), 2.0, true)
+	if on_page: on.draw_line(Vector2(r.position.x + 14, r.end.y - 6), Vector2(r.end.x - 14, r.end.y - 6), Color(ACCENT, 0.9), 2.0, true)
 	if hover and not off:
 		var half := width(label, size, "display") / 2 + 14
 		diamond(on, mid + Vector2(-half, 0), 3.5, EMBER)
@@ -216,7 +278,7 @@ static func band(on: CanvasItem, r: Rect2, alpha := 0.55) -> void:
 		var t := GradientTexture1D.new()
 		t.gradient = g
 		_textures["band"] = t
-	on.draw_texture_rect(_textures["band"], r, false, Color(0.03, 0.01, 0.05, alpha))
+	on.draw_texture_rect(_textures["band"], r, false, shade(alpha))
 
 
 # --- icons: drawn in a square of half-size `s` round `c` ---

@@ -207,7 +207,7 @@ func _magic(w: World, at: Vector2) -> void:
 	var cost: int = World.SPELLS[w.spell].cost
 	var ready := w.soul >= cost
 	# the spell's name: red when you can cast it, green when you cannot
-	var name_col := Color("#ff3030") if ready else Color("#30a030")
+	var name_col := UI.tint(Color("#ff3030") if ready else Color("#30a030"))
 	if ready and _ready_flash[w.spell] > 0: name_col = name_col.lerp(Color.WHITE, _ready_flash[w.spell] * 0.7)
 	var label := String(World.SPELLS[w.spell].name).to_upper()
 	text(label, at + Vector2(13, 23), 15, name_col, HORIZONTAL_ALIGNMENT_LEFT, "display")
@@ -234,7 +234,7 @@ func _magic(w: World, at: Vector2) -> void:
 		var price: int = World.SPELLS[i].cost
 		var can := w.soul >= price
 		var chosen := i == w.spell
-		var col: Color = SPELL_COLORS[i]
+		var col: Color = Models.tint(SPELL_COLORS[i])
 		var pts := UI.cut_rect(s, 6)
 		draw_colored_polygon(pts, Color(0, 0, 0, 0.55))
 		if can: draw_texture_rect(UI.glow(), s.grow(-2), false, Color(col, 0.3))
@@ -296,7 +296,7 @@ func _arms(w: World, at: Vector2) -> void:
 func _power(w: World, at: Vector2) -> void:
 	var kind: String = w.powerup.kind
 	var left: float = maxf(0, w.powerup.until - w.time)
-	var col: Color = POWER_COLORS.get(kind, UI.EMBER)
+	var col: Color = Models.tint(POWER_COLORS.get(kind, UI.EMBER))
 	var r := Rect2(at, Vector2(210, 50))
 	UI.plate(self, r, 8, 0.86, col.darkened(0.25))
 	UI.icon(self, POWER_ICONS.get(kind, "life"), at + Vector2(24, 22), 11, col)
@@ -324,10 +324,10 @@ func _messages(w: World, c: Vector2) -> void:
 	if w.found != "" and w.time < 10:
 		var f := clampf(w.time / 0.5, 0, 1) * clampf((10 - w.time) / 0.5, 0, 1)
 		UI.band(self, Rect2(c.x - 420, c.y + 138, 840, 36), 0.6 * f)
-		UI.text(self, w.found, Vector2(c.x, c.y + 162), 18, Color("#50e060" if w.rules.weapons == 2 else "#ff5040", f), HORIZONTAL_ALIGNMENT_CENTER, "bold", 4)
+		UI.text(self, w.found, Vector2(c.x, c.y + 162), 18, UI.tint(Color("#50e060" if w.rules.weapons == 2 else "#ff5040", f)), HORIZONTAL_ALIGNMENT_CENTER, "bold", 4)
 	if w.intro > 0:
 		UI.band(self, Rect2(c.x - 220, c.y + 96, 440, 36), 0.5)
-		text("The summoning...  Enter: skip", Vector2(c.x, c.y + 121), 22, Color("#f08cff"), HORIZONTAL_ALIGNMENT_CENTER, "italic")
+		text("The summoning...  Enter: skip", Vector2(c.x, c.y + 121), 22, UI.tint(Color("#f08cff")), HORIZONTAL_ALIGNMENT_CENTER, "italic")
 
 
 # The original's hourglass, 2 (full) to 12 (run out), at twice its size.
@@ -359,7 +359,7 @@ func pause_hit(p: Vector2) -> int:
 
 
 func _pause(size: Vector2) -> void:
-	draw_rect(Rect2(Vector2.ZERO, size), Color(0.03, 0.01, 0.05, 0.62))
+	draw_rect(Rect2(Vector2.ZERO, size), UI.shade(0.62))
 	draw_texture_rect(UI.vignette(), Rect2(Vector2.ZERO, size), false, Color(0, 0, 0, 0.7))
 	var c := size / 2
 	var r := Rect2(c - Vector2(190, 170), Vector2(380, 340))
@@ -401,10 +401,10 @@ const HELP := [
 ]
 
 func _help(size: Vector2) -> void:
-	draw_rect(Rect2(Vector2.ZERO, size), Color(0.03, 0.01, 0.05, 0.62))
+	draw_rect(Rect2(Vector2.ZERO, size), UI.shade(0.62))
 	var r := Rect2(size / 2 - Vector2(390, 322), Vector2(780, 644))
 	UI.plate(self, r, 16, 0.95, UI.BRONZE, true)
-	text("MORTUUM", Vector2(size.x / 2 + 3, r.position.y + 54), 36, UI.BLOOD_HOT, HORIZONTAL_ALIGNMENT_CENTER, "display")
+	text("MORTUUM", Vector2(size.x / 2 + 3, r.position.y + 54), 36, UI.EMBER if UI.KING else UI.BLOOD_HOT, HORIZONTAL_ALIGNMENT_CENTER, "display")
 	var y := r.position.y + 66
 	var split := r.position.x + 262
 	for line in HELP:
@@ -427,7 +427,7 @@ func _help(size: Vector2) -> void:
 			if name.begins_with("<"):
 				var close := name.find(">")
 				var kind := name.substr(1, close - 1)
-				var col: Color = UI.SOUL if kind == "soul" else SPELL_COLORS[SPELL_ICONS.find(kind)] if kind in SPELL_ICONS else UI.BLOOD_HOT
+				var col: Color = UI.SOUL if kind == "soul" else Models.tint(SPELL_COLORS[SPELL_ICONS.find(kind)]) if kind in SPELL_ICONS else UI.BLOOD_HOT
 				name = name.substr(close + 2)
 				UI.icon(self, kind, Vector2(split - UI.width(name, 17, "bold") - 18, y - 6), 9, col)
 			text(name, Vector2(split, y), 17, UI.EMBER, HORIZONTAL_ALIGNMENT_RIGHT, "bold")

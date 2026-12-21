@@ -399,11 +399,33 @@ func _to_stage_transform() -> void:
 
 
 func image(id: String, x: float, y: float) -> void:
+	if UI.KING and _skin().has(id):
+		var k: Array = _skin_map[id]
+		draw_texture_rect_region(_skin_sheet, Rect2(roundf(x - k[4]), roundf(y - k[5]), k[2], k[3]), Rect2(k[0], k[1], k[2], k[3]))
+		return
 	var g = main.data.game.images.get(id)
 	if g == null: return
 	if _textures.is_empty():
 		for im in main.data.sheets: _textures.append(ImageTexture.create_from_image(im))
 	draw_texture_rect_region(_textures[int(g.s)], Rect2(roundf(x - g.hx), roundf(y - g.hy), g.w, g.h), Rect2(g.x, g.y, g.w, g.h))
+
+
+# The 2D remake's sprites in the king's look (tools/skin2d.py), for the title's skulls, the
+# game-over screen's snow and the help pages' pictures: image id -> [x, y, w, h, hot x, hot y].
+var _skin_map := {}
+var _skin_sheet: ImageTexture
+var _skin_tried := false
+
+func _skin() -> Dictionary:
+	if not _skin_tried:
+		_skin_tried = true
+		var base := ProjectSettings.globalize_path("res://").path_join("../godot/art/skull_king")
+		var map = JSON.parse_string(FileAccess.get_file_as_string(base + ".json")) if FileAccess.file_exists(base + ".json") else null
+		var im := Image.load_from_file(base + ".png") if map and FileAccess.file_exists(base + ".png") else null
+		if im:
+			_skin_sheet = ImageTexture.create_from_image(im)
+			_skin_map = map.sprites
+	return _skin_map
 
 
 func _first_image(fr: Dictionary, name: String) -> String:
@@ -427,7 +449,7 @@ func _run(parts: Array, x: float, y: float, size: int, centre := true) -> void:
 
 func _draw_title() -> void:
 	# the crypt turns behind it all, so its edges are darkened and the words get plates
-	draw_texture_rect(UI.vignette(), Rect2(Vector2.ZERO, get_viewport_rect().size), false, Color(0.02, 0, 0.04, 0.85))
+	draw_texture_rect(UI.vignette(), Rect2(Vector2.ZERO, get_viewport_rect().size), false, UI.shade(0.85))
 	_to_stage_transform()
 	UI.band(self, Rect2(40, 48, 720, 130), 0.5)
 	UI.plate(self, Rect2(62, 288, 676, 250), 12, 0.86)
@@ -447,13 +469,13 @@ func _draw_title() -> void:
 		if first == "MORTUUM":      # object 3 is its face, object 2 its shadow
 			var face: bool = int(def.index) == 3
 			# the original rests on black, which would vanish against the dark crypt
-			knp_text(def, inst, 0, (logo if logo else 0x1c12b4) if face else logo_shadow)
+			knp_text(def, inst, 0, (logo if logo else 0x40b0e0 if UI.KING else 0x1c12b4) if face else (logo_shadow if logo_shadow or not UI.KING else 0x201812))
 		elif first.begins_with("Arrow keys move"):
 			knp_text(def, inst, page - 1, 0xcce2ec, PAGES.get(page - 1, ""), "body")
 	for s in page_sprites():
 		image(_first_image(fr, s[0]), s[1], s[2])
 	for s in sprites: image(s.image(), s.x, s.y)
-	UI.text(self, "IN THREE DIMENSIONS", Vector2(402, 192), 14, Color("#d2b878"), HORIZONTAL_ALIGNMENT_CENTER, "display")
+	UI.text(self, "IN THREE DIMENSIONS", Vector2(402, 192), 14, UI.tint(Color("#d2b878")), HORIZONTAL_ALIGNMENT_CENTER, "display")
 	UI.rule(self, Vector2(400, 203), 150, Color(UI.BRONZE, 0.9))
 	UI.text(self, "by Jason Kapalka", Vector2(400, 222), 15, UI.ASH, HORIZONTAL_ALIGNMENT_CENTER, "italic")
 	var a := 0.8 + 0.2 * sin(t / 300.0)
@@ -483,14 +505,14 @@ func _draw_over() -> void:
 	for s in sprites:
 		image(s.image(), left + s.x / 800 * wide if s.kind.begins_with("star") else s.x, s.y)
 	draw_set_transform(Vector2.ZERO)
-	draw_texture_rect(UI.vignette(), Rect2(Vector2.ZERO, size), false, Color(0.3, 0.0, 0.04, 0.55))
+	draw_texture_rect(UI.vignette(), Rect2(Vector2.ZERO, size), false, Color(0.05, 0.1, 0.2, 0.55) if UI.KING else Color(0.3, 0.0, 0.04, 0.55))
 	_to_stage_transform()
 	var won: bool = main.won
 	var dy := 0.0 if won else 46.0      # the loser's screen has less on it, so it sits lower
 	draw_set_transform(stage_origin() + Vector2(0, dy) * stage_scale(), 0, Vector2.ONE * stage_scale())
 	var lit := UI.EMBER if won else UI.BLOOD_HOT
 	var head := _said("GAME OVER", 1 if won else 0)
-	UI.text(self, head, Vector2(408, 86), 62, Color("#3c060e") if not won else Color("#4a2c08"), HORIZONTAL_ALIGNMENT_CENTER, "display", 0)
+	UI.text(self, head, Vector2(408, 86), 62, UI.shade(1.0) if UI.KING else Color("#3c060e") if not won else Color("#4a2c08"), HORIZONTAL_ALIGNMENT_CENTER, "display", 0)
 	UI.text(self, head, Vector2(404, 82), 62, lit, HORIZONTAL_ALIGNMENT_CENTER, "display", 0)
 	UI.rule(self, Vector2(400, 106), 230, UI.BRONZE)
 	UI.text(self, "RANK", Vector2(401, 134), 12, UI.ASH, HORIZONTAL_ALIGNMENT_CENTER, "display")
@@ -529,7 +551,7 @@ func _draw_banner() -> void:
 		var own: String = main.data.level_text(main.world.level, start)
 		if own != "": words = own
 	UI.band(self, Rect2(c.x - 560, c.y - 62, 1120, 104), 0.7)
-	UI.text(self, words, c + Vector2(5, 5), 58, Color("#2a1c8c"), HORIZONTAL_ALIGNMENT_CENTER, "display", 0)
+	UI.text(self, words, c + Vector2(5, 5), 58, Color("#1a2434") if UI.KING else Color("#2a1c8c"), HORIZONTAL_ALIGNMENT_CENTER, "display", 0)
 	UI.text(self, words, c, 58, UI.BLOOD_HOT, HORIZONTAL_ALIGNMENT_CENTER, "display", 0)
 	UI.rule(self, c + Vector2(0, 24), 300, UI.BRONZE)
 
@@ -545,7 +567,7 @@ func knp_text(def: Dictionary, inst: Dictionary, paragraph := 0, color = null, i
 	var font := UI.font(kind if kind != "" else "logo" if size > 60 else "bold" if int(fd.weight) >= 700 else "body")
 	# later paragraphs store a navy that is never shown: the text keeps its first paragraph's colour
 	var c := int(p.color) if paragraph == 0 or int(p.color) != 0x800000 else int(ps[0].color)
-	var col := GameData.colorref(c if color == null else color)
+	var col := UI.tint(GameData.colorref(c if color == null else color))
 	var w := GameData.extra_le(inst, 10, 2)
 	if w == 0: w = 200
 	var y: float = inst.y + font.get_ascent(size)
