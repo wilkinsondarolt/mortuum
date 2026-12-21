@@ -1,6 +1,6 @@
-"""Draw the 2D remake's sprites in the look of the skeleton king of our concept art: a crowned skull with one
-pale eye and hair blowing in the wind, a fur mantle over a black, gold-hemmed cape, and sleeves
-with gold cuffs holding the weapons.
+"""Draw the 2D remake's sprites in the look of the skeleton king of our concept art: a crowned
+skull with one pale eye and hair blowing in the wind, a fur mantle over a black, gold-hemmed
+cape, and sleeves with gold cuffs holding the weapons.
 
 usage: python3 tools/skin2d.py [web/data] [godot/art]
 

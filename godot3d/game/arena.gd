@@ -14,12 +14,21 @@ func at_door(p: Vector3) -> bool:
 
 
 var doors: Array = []          # [{ pos: Vector3 (in front of it, on open floor), facing: Vector3 }]
+var _data: GameData
+var _level := 0
+var _floor_mat: StandardMaterial3D
+var _wall_mat: StandardMaterial3D
+var _wall_rects: Array[Rect2i] = []
+var _caps: Array[Node] = []                       # the snow lying on the walls, in the king's look
+var _door_lights: Array[OmniLight3D] = []
 var center := Vector3(SIZE.x / 2, 0, SIZE.y / 2)
 
 
 func build(data: GameData, level: int) -> void:
 	grid = data.grid(level)
-	var tex := ImageTexture.create_from_image(data.background(level))
+	_data = data
+	_level = level
+	var tex := _picture()
 
 	# the floor, with the level's picture
 	var floor_mat := StandardMaterial3D.new()
@@ -28,6 +37,7 @@ func build(data: GameData, level: int) -> void:
 	floor_mat.roughness = 0.95
 	var plane := PlaneMesh.new()
 	plane.size = SIZE
+	_floor_mat = floor_mat
 	var fl := Models.part(self, plane, floor_mat, Vector3(SIZE.x / 2, 0, SIZE.y / 2))
 	fl.name = "Floor"
 
@@ -42,18 +52,18 @@ func build(data: GameData, level: int) -> void:
 
 	# walls: the obstacle grid merged into as few blocks as it takes, wearing the level's picture
 	var wall_mat := StandardMaterial3D.new()
-	wall_mat.albedo_texture = tex
 	wall_mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST_WITH_MIPMAPS
 	wall_mat.uv1_triplanar = true
 	wall_mat.uv1_world_triplanar = true
-	wall_mat.uv1_scale = Vector3(1.0 / SIZE.x, 1.0 / SIZE.y, 1.0 / SIZE.y)
-	wall_mat.albedo_color = Color(0.85, 0.85, 0.85)
 	wall_mat.roughness = 0.9
-	for r in _rects():
+	_wall_mat = wall_mat
+	_wall_rects = _rects()
+	for r in _wall_rects:
 		var size := Vector3(r.size.x * cell, WALL_H, r.size.y * cell)
 		var pos := Vector3((r.position.x + r.size.x / 2.0) * cell, WALL_H / 2, (r.position.y + r.size.y / 2.0) * cell)
 		Models.part(self, Models.box(size.x, size.y, size.z), wall_mat, pos)
 		_box_collider(body, pos, size)
+	_dress(tex)
 
 	# doors stand where the level placed them; enemies step out onto the nearest open floor
 	for a in data.actives(level):
@@ -66,7 +76,8 @@ func build(data: GameData, level: int) -> void:
 		d.position = Vector3(clampf(at.x, 1, SIZE.x - 1), 0, clampf(at.z, 0.3, SIZE.y - 0.3))
 		d.look_at(d.position + facing, Vector3.UP)
 		var light := OmniLight3D.new()
-		light.light_color = Color("#ff40ff")
+		light.light_color = Models.tint(Color("#ff40ff"))
+		_door_lights.append(light)
 		light.light_energy = 1.6
 		light.omni_range = 5
 		light.position = d.position + facing * 0.8 + Vector3(0, 1.6, 0)
@@ -128,10 +139,83 @@ func _lights() -> void:
 	_look.assign(get_children().slice(before))
 
 
+# The level's picture: in the king's look, the winter night tools/arena2d.py made of it for the 2D
+# remake (the same walls in the same places), if it is there.
+func _picture() -> ImageTexture:
+	var img := _data.background(_level)
+	if Models.king:
+		var path := ProjectSettings.globalize_path("res://").path_join("../godot/art/bg_king_%02d.png" % (_level + 1))
+		var king := Image.load_from_file(path) if FileAccess.file_exists(path) else null
+		if king: img = king.get_region(Rect2i(0, 0, img.get_width(), img.get_height()))
+	return ImageTexture.create_from_image(img)
+
+
+# Floor and walls in the look chosen. The 1995 look wears the level's picture on both; the king's
+# keeps his winter picture on the floor but builds the walls of dark slate with snow lying on them,
+# as the picture's few wall pixels, stretched up a wall's side, would only be white noise.
+func _dress(tex: ImageTexture) -> void:
+	_floor_mat.albedo_texture = tex
+	for c in _caps: c.queue_free()
+	_caps.clear()
+	if Models.king:
+		_floor_mat.albedo_color = Color(0.62, 0.64, 0.7)
+		_wall_mat.albedo_texture = _slate()
+		_wall_mat.uv1_scale = Vector3(0.5, 0.5, 0.5)
+		_wall_mat.albedo_color = Color.WHITE
+		var snow := StandardMaterial3D.new()
+		snow.albedo_color = Color("#d8e0ec")
+		snow.roughness = 1.0
+		for r in _wall_rects:
+			var size := Vector3(r.size.x * cell + 0.08, 0.14, r.size.y * cell + 0.08)
+			var pos := Vector3((r.position.x + r.size.x / 2.0) * cell, WALL_H + 0.05, (r.position.y + r.size.y / 2.0) * cell)
+			_caps.append(Models.part(self, Models.box(size.x, size.y, size.z), snow, pos))
+	else:
+		_floor_mat.albedo_color = Color.WHITE
+		_wall_mat.albedo_texture = tex
+		_wall_mat.uv1_scale = Vector3(1.0 / SIZE.x, 1.0 / SIZE.y, 1.0 / SIZE.y)
+		_wall_mat.albedo_color = Color(0.85, 0.85, 0.85)
+
+
+# Dark slate blocks in courses, a texture for 2 x 2 m of wall: 64 px, 32 x 16 to a block, each its
+# own shade, grained, with dark mortar between and a little frost on the blocks' upper edges.
+static var _slate_tex: ImageTexture
+
+static func _slate() -> ImageTexture:
+	if _slate_tex: return _slate_tex
+	var img := Image.create(64, 64, false, Image.FORMAT_RGB8)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 1995
+	var mortar := Color("#14171d")
+	for row in 4:
+		var shift := 16 * (row % 2)
+		for col in 3:                                     # the third wraps round to close the row
+			var shade := rng.randf_range(0.0, 1.0)
+			var base := Color("#2c323c").lerp(Color("#4a525e"), shade)
+			for y in range(row * 16, row * 16 + 16):
+				for xx in range(col * 32 - shift, col * 32 - shift + 32):
+					var x := posmod(xx, 64)
+					var c := base.lightened(rng.randf_range(-0.06, 0.08))
+					if y % 16 == 0 or xx == col * 32 - shift: c = mortar
+					elif y % 16 == 1: c = c.lerp(Color("#aeb8c8"), 0.45)          # frost on the top edge
+					img.set_pixel(x, y, c)
+	_slate_tex = ImageTexture.create_from_image(img)
+	return _slate_tex
+
+
 func restyle() -> void:
 	for n in _look: n.queue_free()
 	_snow = null
 	_lights()
+	if _data == null: return
+	_dress(_picture())
+	for l in _door_lights: l.light_color = Models.tint(Color("#ff40ff"))
+	for d in doors:                                       # the doors, rebuilt where they stand
+		var old: Node3D = d.node
+		var n := Models.door()
+		add_child(n)
+		n.transform = old.transform
+		d.node = n
+		old.queue_free()
 
 
 # The 1995 look: a dark crypt in purple light.
@@ -169,8 +253,8 @@ func _snow_night() -> void:
 	env.ambient_light_color = Color("#5a6270")
 	env.ambient_light_energy = 0.7
 	env.fog_enabled = true
-	env.fog_light_color = Color("#8c94a0")
-	env.fog_light_energy = 0.9
+	env.fog_light_color = Color("#5c6472")
+	env.fog_light_energy = 0.7
 	env.fog_density = 0.008
 	env.fog_sky_affect = 0.0
 	env.fog_height = 1.0                 # thick below this, thinning above
@@ -179,7 +263,7 @@ func _snow_night() -> void:
 	env.glow_intensity = 0.8
 	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
 	env.adjustment_enabled = true
-	env.adjustment_saturation = 0.35
+	env.adjustment_saturation = 0.55
 	var we := WorldEnvironment.new()
 	we.environment = env
 	add_child(we)

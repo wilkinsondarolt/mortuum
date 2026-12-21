@@ -53,6 +53,11 @@ var _drop_vel := Vector3.ZERO
 
 static var _hit_mat: StandardMaterial3D
 
+const CLOTH := { spearman = [Color("#c86818"), Color("#7a3408")], crossbowman = [Color("#2f6a30"), Color("#1d4a20")],
+		magician = [Color("#5a1878"), Color("#38104c")] }
+const KING_CLOTH := { spearman = [Color("#8a5430"), Color("#56341e")], crossbowman = [Color("#8c2632"), Color("#56141e")],
+		magician = [Color("#cdd2da"), Color("#8d94a2")] }
+
 
 func _init(enemy, k: String) -> void:
 	en = enemy
@@ -60,12 +65,13 @@ func _init(enemy, k: String) -> void:
 	name = "Body"
 	_limp = randf()
 	_phase = _limp
-	var skin := Models.mat(Color("#e0a070"))
-	var dark := Models.mat(Color("#241c20"), 0, 0.9)
-	var steel := Models.mat(Color("#8a8a90"), 0, 0.4, 0.6)
-	var wood := Models.mat(Color("#6a4020"))
-	var main := Models.mat({ spearman = Color("#c86818"), crossbowman = Color("#2f6a30"), magician = Color("#5a1878") }[k])
-	var trim := Models.mat({ spearman = Color("#7a3408"), crossbowman = Color("#1d4a20"), magician = Color("#38104c") }[k])
+	var king := Models.king             # the king's winter army, as in the 2D remake, or the 1995 colours
+	var skin := Models.mat(Color("#d6ad98") if king else Color("#e0a070"))
+	var dark := Models.mat(Color("#141418") if king else Color("#241c20"), 0, 0.9)
+	var steel := Models.mat(Color("#6c7380") if king else Color("#8a8a90"), 0, 0.4, 0.6)
+	var wood := Models.mat(Color("#5c3e24") if king else Color("#6a4020"))
+	var main := Models.mat((KING_CLOTH if king else CLOTH)[k][0])
+	var trim := Models.mat((KING_CLOTH if king else CLOTH)[k][1])
 	body = Models.node("Torso")
 	add_child(body)
 	Models.part(body, Models.cyl(0.19, 0.25, 0.3, 8), main, Vector3(0, -0.04, 0))             # skirt of the tunic
@@ -114,16 +120,34 @@ func _init(enemy, k: String) -> void:
 			Models.part(hat_tip, Models.cyl(0.0, 0.12, 0.36, 8), main, Vector3(0, 0.17, 0))
 			Models.part(head, Models.cyl(0.11, 0.0, 0.34, 6), Models.mat(Color("#d8d4e0")), Vector3(0, -0.24, -0.1), Vector3(-0.2, 0, 0))   # beard
 			Models.part(item, Models.cyl(0.025, 0.03, 1.8), Models.mat(Color("#4a3020")), Vector3(0, -0.15, 0))
-			orb = Models.part(item, Models.sphere(0.12), Models.mat(Color("#60ff90"), 4), Vector3(0, 0.82, 0), Vector3.ZERO, "Orb")
+			orb = Models.part(item, Models.sphere(0.12), Models.mat(Models.SOUL if king else Color("#60ff90"), 4), Vector3(0, 0.82, 0), Vector3.ZERO, "Orb")
+			if king: Models.part(head, Models.cyl(0.31, 0.31, 0.035, 12), Models.mat(Color("#4a6a9c")), Vector3(0, 0.12, 0))     # a soul-blue band
 			_robe = ArrayMesh.new()
-			_robe_mat = cloth(Color("#5a1878"))
+			_robe_mat = cloth(_robe_color())
 			Models.part(body, _robe, null, Vector3.ZERO, Vector3.ZERO, "Robe")
 			for m in _thighs + _shins: m.visible = false                    # the robe hides them
 			for i in ROBE: _hem.append(Spring.new(Vector3.ZERO, 60.0 + 12.0 * (i % 3), 8.5))
+	if king: _winter(body)
 	var rest := _rest()
 	_pos = Spring.new(rest[0], 150.0, 19.0)
 	_rot = Spring.new(rest[1], 130.0, 17.0)
 	for m in find_children("*", "MeshInstance3D", true, false): _meshes.append(m)
+
+
+# The king's look: a ring of white fur at the neck and snow lying on the shoulders.
+func _winter(torso: Node3D) -> void:
+	var fur := Models.mat(Color("#ecEAE4"), 0, 1.0)
+	var collar := TorusMesh.new()
+	collar.inner_radius = 0.1; collar.outer_radius = 0.2; collar.rings = 14; collar.ring_segments = 6
+	Models.part(torso, collar, fur, Vector3(0, 0.58, 0))
+	var snow := Models.mat(Color("#f4f8ff"), 0, 1.0)
+	for s in [-1, 1]:
+		var m := Models.part(torso, Models.sphere(0.1), snow, Vector3(SHOULDER.x * s * 0.95, SHOULDER.y + 0.1, 0.03))
+		m.scale = Vector3(1.0, 0.35, 1.1)
+
+
+func _robe_color() -> Color:
+	return KING_CLOTH.magician[0] if Models.king else CLOTH.magician[0]
 
 
 # Where the item is carried: [place, turn].
@@ -219,11 +243,11 @@ func _glow(on: bool) -> void:
 	_glowing = on
 	if _hit_mat == null:
 		_hit_mat = StandardMaterial3D.new()
-		_hit_mat.albedo_color = Color(1, 0.35, 0.25, 0.55)
+		_hit_mat.albedo_color = Color(1, 0.35, 0.25, 0.55)      # blood-lit, in either look
 		_hit_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 		_hit_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	for m in _meshes: m.material_overlay = _hit_mat if on else null
-	if _robe: _robe_mat.albedo_color = Color("#c83850") if on else Color("#5a1878")
+	if _robe: _robe_mat.albedo_color = (Color("#9cc8f0") if Models.king else Color("#c83850")) if on else _robe_color()
 
 
 func _pose_head(dt: float, reeling: bool, shout: float) -> void:

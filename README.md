@@ -20,7 +20,10 @@ image of the king's look is new: the player; his enemies (a winter army of spear
 and magicians, and a white-winged angel); the spells, souls, potions, doors, sparks and blood; the
 HUD, panel, logo and title; the game-over screen's snow and numbers; and every arena, turned to a
 snowy night. The texts take his colours. The original's images still do the colliding.
-`tools/skin2d.py` draws the sprites and `tools/arena2d.py` the backgrounds.
+`tools/skin2d.py` draws the sprites and `tools/arena2d.py` the backgrounds. In 3D the king's look
+dresses everything too: his enemies in winter cloth with fur collars, a gold-armoured angel, souls
+of soul-light, gold-ringed potions, soul-lit portcullis doors, the 2D winter arenas on the floor
+and walls of dark slate with snow lying on them.
 
 ## Running it
 

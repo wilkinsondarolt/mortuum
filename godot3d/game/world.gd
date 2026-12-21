@@ -701,6 +701,7 @@ func _remove_pickup(p: Dictionary) -> void:
 
 
 const POTION_COLORS := [Color("#ff2020"), Color("#3080ff"), Color("#ffc020")]
+const KING_POTION_COLORS := [Color("#d02830"), Models.SOUL, Models.GOLD]     # might, shield, hammer
 
 func _update_pickups(dt: float) -> void:
 	for p in pickups.duplicate():
@@ -725,7 +726,7 @@ func _update_pickups(dt: float) -> void:
 			p.vel = p.vel.move_toward(Vector3.ZERO, 2 * dt)
 			n.rotation.y += dt * 2
 			p.color_i = int(age * 2) % 3
-			(n.get_node("Liquid") as MeshInstance3D).material_override = Models.mat(POTION_COLORS[p.color_i], 3)
+			(n.get_node("Liquid") as MeshInstance3D).material_override = Models.mat((KING_POTION_COLORS if Models.king else POTION_COLORS)[p.color_i], 3)
 			if age > 12:
 				puff(n.position, Color.WHITE, 0.6); _remove_pickup(p)
 
@@ -773,7 +774,7 @@ func _update_gateways(dt: float) -> void:
 				for i in 4: puff(n.position + Vector3(0, 1, 0), Color("#ff30ff"), 0.8)
 			continue
 		var portal := n.get_node("Portal") as MeshInstance3D
-		portal.material_override = Models.mat(Color(0.6, 0.1, 0.8, 0.5 + 0.3 * sin(time * 8)), 3)
+		portal.material_override = Models.mat(Color(Models.SOUL if Models.king else Color(0.6, 0.1, 0.8), 0.5 + 0.3 * sin(time * 8)), 3)
 		n.get_node("Ring").rotation.y += dt * 3
 		if leaving < 0 and player_alive() and _near_player(n.position, 1.3):
 			leaving = time
@@ -810,12 +811,33 @@ func _update_ending(dt: float) -> void:
 		sound("cannon2")
 
 
+# The look changed (V): the living enemies get new bodies, the angels new wings; souls, potions
+# and shots in flight keep theirs for the moment they have left.
+func restyle() -> void:
+	arena.restyle()
+	player.restyle()
+	for en in get_children():
+		if en is Enemy and en.model and not en.is_queued_for_deletion():
+			var old: EnemyRig = en.model
+			en.model = EnemyRig.new(en, en.kind)
+			en.add_child(en.model)
+			en.model.transform = old.transform
+			old.queue_free()
+	for a in angels:
+		var old: Node3D = a.node
+		var n := Models.angel()
+		add_child(n)
+		n.transform = old.transform
+		a.node = n
+		old.queue_free()
+
+
 # --- effects ---
 
 func puff(at: Vector3, color: Color, size := 0.6) -> void:
 	var m := MeshInstance3D.new()
 	m.mesh = Models.sphere(0.5)
-	m.material_override = Models.mat(Color(color, 0.8), 3)
+	m.material_override = Models.mat(Color(Models.tint(color), 0.8), 3)
 	add_child(m)
 	m.position = at
 	m.scale = Vector3.ONE * size * 0.3

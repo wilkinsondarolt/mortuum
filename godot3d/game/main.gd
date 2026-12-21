@@ -214,9 +214,7 @@ func _restyle(keep := true) -> void:
 	var f := FileAccess.open(STYLE_FILE, FileAccess.WRITE) if keep else null
 	if f: f.store_string("king" if Models.king else "classic")
 	if _title_arena: (_title_arena as Arena).restyle()
-	if world:
-		world.arena.restyle()
-		world.player.restyle()
+	if world: world.restyle()
 
 
 # --- input ---
