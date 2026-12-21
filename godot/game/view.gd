@@ -9,6 +9,7 @@
 #   --shot FILE      save a screenshot after --ticks N updates (default 150), then quit;
 #                    --print-state also prints the clock, score, kills and souls at that moment
 #   --train          be a trainer worker: read games to play from stdin (see tools/evolve.mjs)
+#   --classic        draw the player as the 1995 original did, not as the skeleton king of art/
 extends Node2D
 
 const KEY_NAMES := {
@@ -24,6 +25,8 @@ const DRIVING := ["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Space", "K
 var data: GameData
 var game: Mortuum
 var sheets: Array[ImageTexture] = []
+var skin := {}                      # original image id -> [Rect2 on skin_sheet, hotspot]: the player as we drew it
+var skin_sheet: ImageTexture
 var backgrounds := {}
 var streams := {}                    # sound name -> AudioStream
 var players := {}                    # sound name -> AudioStreamPlayer (a sample restarts, it never stacks)
@@ -52,6 +55,7 @@ func _ready() -> void:
 		_train()
 		return
 	for im in data.sheets: sheets.append(ImageTexture.create_from_image(im))
+	if not args.has("--classic"): _load_skin("res://art/skull_king")
 	_load_sounds()
 	var level := _arg_int(args, "--level", 0)
 	if args.has("--shot"):
@@ -244,8 +248,25 @@ func _background(index: int) -> ImageTexture:
 	return backgrounds[index]
 
 
+# Images drawn in place of some of the original's (tools/skin2d.py makes them). Only the look
+# changes: collisions still use the original images.
+func _load_skin(path: String) -> void:
+	var map = JSON.parse_string(FileAccess.get_file_as_string(path + ".json")) if FileAccess.file_exists(path + ".json") else null
+	var im := Image.load_from_file(ProjectSettings.globalize_path(path + ".png")) if map else null
+	if im == null: return
+	skin_sheet = ImageTexture.create_from_image(im)
+	for id in map.sprites:
+		var r: Array = map.sprites[id]
+		skin[id] = [Rect2(r[0], r[1], r[2], r[3]), Vector2(r[4], r[5])]
+
+
 # Draw image `id` so that its hotspot lands on (x, y).
 func _image(id: String, x: float, y: float, alpha := 1.0) -> void:
+	if skin.has(id):
+		var r: Rect2 = skin[id][0]
+		var hot: Vector2 = skin[id][1]
+		draw_texture_rect_region(skin_sheet, Rect2(Mortuum.js_round(x - hot.x), Mortuum.js_round(y - hot.y), r.size.x, r.size.y), r, Color(1, 1, 1, alpha))
+		return
 	var im := data.image(id)
 	if im == null: return
 	draw_texture_rect_region(sheets[im.s], Rect2(Mortuum.js_round(x - im.hx), Mortuum.js_round(y - im.hy), im.w, im.h),
