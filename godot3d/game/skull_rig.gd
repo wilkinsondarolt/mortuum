@@ -1,5 +1,5 @@
-# The skull's body: a crowned skeleton king in a long coat, a fur mantle and a gold-trimmed cape,
-# posed every tick from what the player is doing (walking, jumping, dashing, swinging, casting,
+# The skull's body: a crowned skeleton king in a long coat, a fur mantle and a gold-trimmed cape
+# (or, in the 1995 look, a skeleton in a red hooded cloak), posed every tick from what the player is doing (walking, jumping, dashing, swinging, casting,
 # reeling, dying). No keyframes: legs and arms are solved to reach where the feet and hands should
 # be, and springs carry the rest, the cape and the hair streaming from under the crown included.
 #
@@ -43,9 +43,16 @@ var _swap := 0.0                     # sideways offset left of a weapon changing
 var _roll := 0.0                     # the weapon turned so its edge leads
 var _rise := 0.0                     # seconds left of being summoned
 var _gape := 0.0                     # jaw
+var _king := true                    # which look it was built in
 
 func _init() -> void:
 	name = "Skull"
+	_king = Models.king
+	if _king: _build_king()
+	else: _build_classic()
+
+
+func _build_king() -> void:
 	var bone := Models.mat(Color("#d6cfba"), 0, 0.7)
 	var coat := Models.mat(Color("#2c2c34"), 0, 0.9)
 	var dark := Models.mat(Color("#1c1c22"), 0, 0.85)
@@ -162,6 +169,61 @@ static func _mantle() -> ArrayMesh:
 	return m
 
 
+# The 1995 look: a skeleton with red eyes in a red hooded cloak, a gold belt.
+func _build_classic() -> void:
+	var bone := Models.mat(Color("#e8e0c8"), 0, 0.6)
+	var robe := Models.mat(Color("#2a0a12"), 0, 0.95)
+	var boot := Models.mat(Color("#1c1418"), 0, 0.8)
+	var gold := Models.mat(Color("#c8a040"), 0, 0.4, 0.6)
+	body = Models.node("Body")
+	add_child(body)
+	Models.part(body, Models.cyl(0.17, 0.2, 0.26, 8), robe, Vector3(0, 0.02, 0))             # hips
+	Models.part(body, Models.cyl(0.2, 0.15, 0.4, 8), robe, Vector3(0, 0.35, 0))              # chest
+	for i in 3: Models.part(body, Models.box(0.27 - i * 0.03, 0.03, 0.05), bone, Vector3(0, 0.47 - i * 0.09, -0.17 + i * 0.012))   # ribs
+	Models.part(body, Models.cyl(0.205, 0.205, 0.06, 8), gold, Vector3(0, 0.13, 0))          # belt
+	Models.part(body, Models.cyl(0.05, 0.05, 0.16, 6), bone, Vector3(0, 0.61, 0))            # neck
+	for s in [-1, 1]: Models.part(body, Models.sphere(0.1), bone, Vector3(SHOULDER.x * s, SHOULDER.y, SHOULDER.z))
+
+	head = Models.node("Head")
+	head.position = Vector3(0, 0.78, -0.04)
+	body.add_child(head)
+	Models.part(head, Models.sphere(0.22), bone)
+	jaw = Models.part(head, Models.box(0.24, 0.08, 0.2), bone, Vector3(0, -0.2, -0.05), Vector3.ZERO, "Jaw")
+	var socket := StandardMaterial3D.new()       # unlit, or the eyes turn it red
+	socket.albedo_color = Color.BLACK
+	socket.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	for s in [-1, 1]:
+		Models.part(head, Models.sphere(0.068), socket, Vector3(0.085 * s, 0.02, -0.175))
+		Models.part(head, Models.sphere(0.026), Models.mat(Color("#ff2010"), 4), Vector3(0.085 * s, 0.02, -0.225), Vector3.ZERO, "Eye")
+	_cloak_mat = cloth(Color("#7a0a14"))
+	Models.part(head, _hood(), _cloak_mat)
+
+	Models.part(body, _cloak, null, Vector3.ZERO, Vector3.ZERO, "Cloak")
+	for i in COLUMNS:
+		_hem.append(Spring.new(Vector3.ZERO, 55.0 + 14.0 * (i % 3), 8.0))
+		_mid.append(Spring.new(Vector3.ZERO, 130.0, 14.0))
+	add_limbs(robe, bone, boot, robe, bone, bone)
+	palm_glow = Models.part(self, Models.sphere(0.13), Models.mat(Color(1.0, 0.25, 1.0, 0.55), 4))
+	palm_glow.visible = false
+
+
+# A hood open at the front, drawn back to a drooping point.
+static func _hood() -> ArrayMesh:
+	var rows := [[-0.24, 0.27, 0.02], [0.0, 0.29, 0.02], [0.17, 0.23, 0.04], [0.29, 0.12, 0.1], [0.3, 0.0, 0.27]]   # [height, radius, how far back]
+	var tris := PackedVector3Array()
+	for r in rows.size() - 1:
+		for i in 10:
+			var quad := []
+			for o in [[0, 0], [0, 1], [1, 1], [1, 0]]:
+				var row: Array = rows[r + o[0]]
+				var a := (float(i + o[1]) / 10 * 2 - 1) * 2.35
+				quad.append(Vector3(sin(a) * row[1], row[0], cos(a) * row[1] + row[2]))
+			tris.append_array([quad[0], quad[1], quad[2], quad[0], quad[2], quad[3]])
+	var m := ArrayMesh.new()
+	facets(m, tris, null)
+	return m
+
+
 # --- things that happen ---
 
 func summoned() -> void:
@@ -228,7 +290,7 @@ func update(dt: float) -> void:
 	body.rotation = Vector3(_lean.at.x + _flinch.at.x, _twist.at + sin(_phase * TAU) * 0.1 * _walk * run, _lean.at.z + _flinch.at.z) + shake
 
 	_pose_head(dt, dying, breath)
-	_pose_hair(dt, vel)
+	if _king: _pose_hair(dt, vel)
 	pose_legs(flat / speed if speed > 0.1 else Vector3.FORWARD, hip, vel.y, 0.05 if dying > 0 else 0.0)
 	_pose_weapon(dt)
 	_pose_arms(dt, run, dying)
@@ -334,12 +396,12 @@ func _pose_cloak(dt: float, vel: Vector3, run: float) -> void:
 			var d: Vector3 = [Vector3.ZERO, Vector3.ZERO, mid * 0.4, (mid + hem) * 0.5, hem][r]
 			p += d
 			p.y += d.length_squared() * 0.55                      # cloth does not stretch: out means up
-			if r == 4 and i % 2 == 1: p.y += 0.025                # the hem rises and falls a little
+			if r == 4 and i % 2 == 1: p.y += 0.025 if _king else 0.07     # the king's hem rises and falls a little, the old cloak's is ragged
 			column.append(p)
 		grid.append(column)
-	# the last row splits where the gold hem begins
-	var last := CLOAK_ROWS.size() - 1
-	for i in COLUMNS:
+	# the king's cloak: the last row splits where the gold hem begins
+	var last := CLOAK_ROWS.size() - 1 if _king else CLOAK_ROWS.size() - 2
+	for i in (COLUMNS if _king else 0):
 		var column: PackedVector3Array = grid[i]
 		column.insert(last, column[last - 1].lerp(column[last], TRIM))
 		grid[i] = column
@@ -351,9 +413,9 @@ func _pose_cloak(dt: float, vel: Vector3, run: float) -> void:
 			var b: Vector3 = grid[i + 1][r]
 			var c: Vector3 = grid[i + 1][r + 1]
 			var d: Vector3 = grid[i][r + 1]
-			(trim if r == last else tris).append_array([a, c, b, a, d, c])
+			(trim if _king and r == last else tris).append_array([a, c, b, a, d, c])
 	facets(_cloak, tris, _cloak_mat)
-	facets(_cloak, trim, _trim_mat, false)
+	if _king: facets(_cloak, trim, _trim_mat, false)
 
 
 # The hair: strands from under the back of the crown, blown out to one side, waving in a wind of their

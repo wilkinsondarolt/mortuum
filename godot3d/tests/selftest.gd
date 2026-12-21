@@ -64,6 +64,7 @@ func run(m: Main) -> void:
 	await _enemies_move()
 	await _level_rules()
 	await _last_level()
+	await _looks()
 	print("all passed" if failed == 0 else "%d failed" % failed)
 	get_tree().quit(1 if failed else 0)
 
@@ -699,3 +700,24 @@ func _last_level() -> void:
 	w.time = maxf(w.time, 6)
 	await ticks(3)
 	check(w.victory and w.gateways.size() == 1, "killing them opens the gateway home")
+
+
+# V switches the look in the middle of a level: the skull, its weapon and the light are rebuilt in
+# the other look, and the game goes on. (The test does not keep the choice.)
+func _looks() -> void:
+	var w := await quiet_level(2)
+	var was := Models.king
+	for i in 2:
+		var old: SkullRig = w.player.model
+		main._restyle(false)
+		await ticks(20)
+		var rig: SkullRig = w.player.model
+		var cloaks := rig.find_children("Cloak", "MeshInstance3D", true, false)
+		var hair := rig.find_children("Hair", "MeshInstance3D", true, false)
+		var snow := w.arena.find_children("Snow", "", false, false).filter(func(n): return not n.is_queued_for_deletion())
+		var rebuilt := rig != old and not is_instance_valid(old) and w.player.weapon_node != null and cloaks.size() == 1
+		var dressed := hair.size() == (1 if Models.king else 0) and snow.size() == (1 if Models.king else 0)
+		check(rebuilt and dressed,
+			"V switches to the %s look in a level" % ("king's" if Models.king else "1995"))
+	check(Models.king == was, "and back")
+

@@ -118,9 +118,50 @@ func _rects() -> Array[Rect2i]:
 	return out
 
 
+# The light, in the look chosen; restyle() swaps it on a level already built.
+var _look: Array[Node] = []
+
+func _lights() -> void:
+	var before := get_child_count()
+	if Models.king: _snow_night()
+	else: _crypt()
+	_look.assign(get_children().slice(before))
+
+
+func restyle() -> void:
+	for n in _look: n.queue_free()
+	_snow = null
+	_lights()
+
+
+# The 1995 look: a dark crypt in purple light.
+func _crypt() -> void:
+	var env := Environment.new()
+	env.background_mode = Environment.BG_COLOR
+	env.background_color = Color("#050308")
+	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	env.ambient_light_color = Color("#4a3a50")
+	env.ambient_light_energy = 0.9
+	env.fog_enabled = true
+	env.fog_light_color = Color("#1a0c18")
+	env.fog_density = 0.012
+	env.glow_enabled = true
+	env.glow_intensity = 0.8
+	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
+	var we := WorldEnvironment.new()
+	we.environment = env
+	add_child(we)
+	var moon := DirectionalLight3D.new()
+	moon.light_color = Color("#c8b8e0")
+	moon.light_energy = 0.9
+	moon.shadow_enabled = true
+	moon.rotation_degrees = Vector3(-60, 30, 0)
+	add_child(moon)
+
+
 # Snow at night, as in the concept art: cold grey light with little colour left but the gold,
 # a white fog lying low on the floor, and snow drifting down round whoever is looking.
-func _lights() -> void:
+func _snow_night() -> void:
 	var env := Environment.new()
 	env.background_mode = Environment.BG_COLOR
 	env.background_color = Color("#0a0b0e")
@@ -182,6 +223,9 @@ static func _snowfall() -> GPUParticles3D:
 	look.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
 	look.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	look.albedo_color = Color(0.92, 0.94, 1.0, 0.85)
+	look.distance_fade_mode = BaseMaterial3D.DISTANCE_FADE_PIXEL_ALPHA     # a flake at the lens would be a white blot
+	look.distance_fade_min_distance = 0.6
+	look.distance_fade_max_distance = 2.2
 	var soft := GradientTexture2D.new()      # round, soft-edged
 	soft.width = 16; soft.height = 16
 	soft.fill = GradientTexture2D.FILL_RADIAL

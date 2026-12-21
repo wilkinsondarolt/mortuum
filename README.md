@@ -6,15 +6,18 @@ reverse engineers it so it can be played today, in three ways:
 - **`web/player/`** runs the original game file as is, in the browser. It is a Klik & Play
   runtime written in JavaScript that reads the frames, objects and events of `MORT10.GAM`.
 - **`godot/`** is a hand-written remake in Godot 4. It uses the original's sounds, level layouts and
-  art, all but the player's, and the rules are reimplemented directly from the decoded event
-  lists. It adds pause, a help screen, a saved high score and a skippable intro. The player, the
-  HUD's icons and the title's skulls are drawn as the skeleton king of our concept art
-  (`--classic` brings back the original); they come from `tools/skin2d.py`, and collisions still
-  use the original images.
+  art, and the rules are reimplemented directly from the decoded event lists. It adds pause, a help screen, a saved high score and a skippable intro.
 - **`godot3d/`** reimagines the remake in 3D: a third-person skull in low-poly arenas built from
   each level's wall layout, with jump, dash and a weapon you can swap between hands. Spearmen
   poke, crossbowmen shoot, magicians blink and cast, as in the original, and its title,
   hourglass, gateway banner and game-over screen are the original's too.
+
+Both remakes come in two looks: **the skeleton king** of our concept art (a crowned skull with one
+pale eye, a fur mantle and a gold-hemmed cape; in 3D, a snowy night) and **the 1995 look** (the
+red-hooded skull). Press **V** to switch, at any moment; the choice is remembered. `--classic`
+or `--king` pick one for a single run. Only the look changes, never the rules: in 2D the king's
+player, HUD, panel, logo and title skulls are drawn over the original's, whose images still do
+the colliding, and `tools/skin2d.py` draws them.
 
 ## Running it
 
@@ -30,13 +33,14 @@ The original, in the browser:
 The remake needs [Godot 4](https://godotengine.org/) (tested with 4.7) as `godot` on your PATH:
 
     godot --headless --path godot --import     # once after cloning; the same for godot3d
-    godot --path godot              # add -- --level N to start further in, -- --classic for the 1995 player
+    godot --path godot              # add -- --level N to start further in; V switches the look
     godot --headless --path godot --script res://tests/smoke.gd    # quick checks of the rules
 
 The 3D version:
 
     godot --path godot3d            # mouse turns and swings, WASD moves, Space jumps,
-                                    # Shift dashes, F swaps hands, Q/E spells, 1-3 or wheel weapons
+                                    # Shift dashes, F swaps hands, Q/E spells, 1-3 or wheel weapons,
+                                    # V the look
     godot --path godot3d -- --demo --level 1     # watch a simple bot play
     # headless checks: combat, title menu, animation, game over, the bot...
     godot --headless --path godot3d --fixed-fps 60 -- --selftest

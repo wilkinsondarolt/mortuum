@@ -6,6 +6,8 @@
 #   --demo           a simple bot plays (for trying things out and for screenshots)
 #   --shot FILE      save a screenshot after --ticks N physics ticks (default 300), then quit
 #   --selftest       run the checks in tests/selftest.gd and quit (use with --headless)
+#   --classic        the 1995 look for this run: the red-hooded skull in the purple crypt
+#   --king           the skeleton king in the snow, for this run (V switches, and it is remembered)
 #   --data DIR       where the exported game is (default ../web/data)
 class_name Main
 extends Node
@@ -15,6 +17,7 @@ const RANKS := [[1000000, "ALMIGHTY LORD OF DEATH"], [750000, "AVATAR OF DOOM"],
 	[10000, "HORROR FROM THE GRAVE"], [3000, "SMALL-TIME SLAYER"], [499, "UNDEAD WEENIE"], [-1, "NECROMORON"]]
 const HIGH_SCORE_FILE := "user://highscore"
 const MOUSE_SENS := 0.0028
+const STYLE_FILE := "user://style"
 
 var data: GameData
 var streams := {}
@@ -74,6 +77,9 @@ func _ready() -> void:
 	streams = data.sound_streams()
 	if FileAccess.file_exists(HIGH_SCORE_FILE): high_score = int(FileAccess.get_file_as_string(HIGH_SCORE_FILE))
 	var args := OS.get_cmdline_user_args()
+	Models.king = FileAccess.get_file_as_string(STYLE_FILE).strip_edges() != "classic" if FileAccess.file_exists(STYLE_FILE) else true
+	if args.has("--classic"): Models.king = false
+	elif args.has("--king"): Models.king = true
 	seed = _arg(args, "--seed", -1)
 	demo = args.has("--demo")
 	if args.has("--shot"):
@@ -202,6 +208,17 @@ func _capture(on: bool) -> void:
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED if on else off
 
 
+# The skeleton king in the snow, or the 1995 look: switched at once wherever you are, and kept.
+func _restyle(keep := true) -> void:
+	Models.king = not Models.king
+	var f := FileAccess.open(STYLE_FILE, FileAccess.WRITE) if keep else null
+	if f: f.store_string("king" if Models.king else "classic")
+	if _title_arena: (_title_arena as Arena).restyle()
+	if world:
+		world.arena.restyle()
+		world.player.restyle()
+
+
 # --- input ---
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -210,6 +227,9 @@ func _unhandled_input(event: InputEvent) -> void:
 			KEY_F1:
 				help = not help
 				if help and scene == "level" and world: _pause(true)      # closing it leaves the pause menu
+				return
+			KEY_V:
+				_restyle()
 				return
 			KEY_M:
 				muted = not muted

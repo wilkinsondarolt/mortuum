@@ -9,7 +9,8 @@
 #   --shot FILE      save a screenshot after --ticks N updates (default 150), then quit;
 #                    --print-state also prints the clock, score, kills and souls at that moment
 #   --train          be a trainer worker: read games to play from stdin (see tools/evolve.mjs)
-#   --classic        draw the player, HUD and title skulls as the 1995 original did, not as art/ has them
+#   --classic        the 1995 look for this run: the original's player, HUD and title
+#   --king           the skeleton king's look for this run (the other; V switches, and it is remembered)
 extends Node2D
 
 const KEY_NAMES := {
@@ -19,6 +20,14 @@ const KEY_NAMES := {
 	KEY_0: "Digit0", KEY_1: "Digit1", KEY_2: "Digit2", KEY_3: "Digit3", KEY_4: "Digit4",
 	KEY_5: "Digit5", KEY_6: "Digit6", KEY_7: "Digit7", KEY_8: "Digit8", KEY_9: "Digit9",
 }
+const STYLE_FILE := "user://style"
+const INK := Color("#121218")       # the king's colours, for the panel and the logo
+const STONE := Color("#1e1e26")
+const GOLD := Color("#e0b040")
+const GOLD_DARK := Color("#9a7020")
+const GOLD_LIGHT := Color("#ffe8a0")
+const SOUL := Color("#9cc8f0")
+const SOUL_LIGHT := Color("#e4f4ff")
 const DRIVING := ["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Space", "KeyQ", "KeyE", "KeyW",
 	"Digit1", "Digit2", "Digit3", "Enter"]
 
@@ -27,6 +36,7 @@ var game: Mortuum
 var sheets: Array[ImageTexture] = []
 var skin := {}                      # original image id -> [Rect2 on skin_sheet, hotspot]: the player as we drew it
 var skin_sheet: ImageTexture
+var king := true                    # the skeleton king's look, or the 1995 one
 var backgrounds := {}
 var streams := {}                    # sound name -> AudioStream
 var players := {}                    # sound name -> AudioStreamPlayer (a sample restarts, it never stacks)
@@ -55,7 +65,10 @@ func _ready() -> void:
 		_train()
 		return
 	for im in data.sheets: sheets.append(ImageTexture.create_from_image(im))
-	if not args.has("--classic"): _load_skin("res://art/skull_king")
+	_load_skin("res://art/skull_king")
+	king = not skin.is_empty() and (FileAccess.get_file_as_string(STYLE_FILE).strip_edges() != "classic" if FileAccess.file_exists(STYLE_FILE) else true)
+	if args.has("--classic"): king = false
+	elif args.has("--king"): king = not skin.is_empty()
 	_load_sounds()
 	var level := _arg_int(args, "--level", 0)
 	if args.has("--shot"):
@@ -143,6 +156,13 @@ func _process(_delta: float) -> void:
 
 func _unhandled_input(event: InputEvent) -> void:
 	if game == null: return
+	if event is InputEventKey and event.pressed and not event.echo and event.physical_keycode == KEY_V and not skin.is_empty():
+		king = not king                              # the look, not a rule: the game never hears it
+		var f := FileAccess.open(STYLE_FILE, FileAccess.WRITE)
+		if f: f.store_string("king" if king else "classic")
+		queue_redraw()
+		get_viewport().set_input_as_handled()
+		return
 	if event is InputEventKey and not event.echo:
 		var name: String = KEY_NAMES.get(event.physical_keycode, KEY_NAMES.get(event.keycode, ""))
 		if name == "": return
@@ -262,7 +282,7 @@ func _load_skin(path: String) -> void:
 
 # Draw image `id` so that its hotspot lands on (x, y).
 func _image(id: String, x: float, y: float, alpha := 1.0) -> void:
-	if skin.has(id):
+	if king and skin.has(id):
 		var r: Rect2 = skin[id][0]
 		var hot: Vector2 = skin[id][1]
 		draw_texture_rect_region(skin_sheet, Rect2(Mortuum.js_round(x - hot.x), Mortuum.js_round(y - hot.y), r.size.x, r.size.y), r, Color(1, 1, 1, alpha))
@@ -282,11 +302,13 @@ func _draw_title() -> void:
 		var first := String(def.text.paragraphs[0].text)
 		if "High Score" in first: continue
 		if first == "MORTUUM":   # the logo: object 3 is its face, object 2 its shadow
+			if king: continue
 			_knp_text(def, inst, 0, game.logo_color if int(def.index) == 3 else game.logo_shadow)
 		elif first.begins_with("Arrow keys move"):
 			_knp_text(def, inst, maxi(0, game.title_page - 1))   # the controls, story or a help page
 		else:
 			_knp_text(def, inst, 0, game.title_colors.get(first))
+	if king: _draw_logo()
 	for s in game.title_sprites():
 		var def = _def_named(fr, s[0])
 		var id := _first_frame(def) if def != null else ""
@@ -295,7 +317,9 @@ func _draw_title() -> void:
 		if e.dead: continue
 		var id: String = e.image()
 		if id != "": _image(id, e.x, e.y)
-	_label("High score: " + _commas(game.high_score) + "      ·      keys 3 and 5 start at levels 3 and 5",
+	var hint := "keys 3 and 5 start at levels 3 and 5"
+	if not skin.is_empty(): hint += "      ·      V: the " + ("1995 look" if king else "king's look")
+	_label("High score: " + _commas(game.high_score) + "      ·      " + hint,
 		400, 281, 17, Color("#ffd0ff"), HORIZONTAL_ALIGNMENT_CENTER, true)
 	var a := 0.65 + 0.35 * sin(game.t / 300.0)
 	_label("Press SPACE to enter the Mortuum", 400, 254, 24, Color("#ffd040", a), HORIZONTAL_ALIGNMENT_CENTER, true)
@@ -323,6 +347,7 @@ func _draw_level() -> void:
 		var alpha := 1.0
 		if s.kind == "body" and game.powerup.get("kind") == "shield": alpha = 0.6 + 0.4 * sin(game.t / 80.0)
 		_image(id, s.x, s.y, alpha)
+	if king: _draw_panel()
 	_draw_hud()
 	var fr := data.frame(game.frame_index)
 	if game.t < 10000:
@@ -408,15 +433,25 @@ func _draw_hud() -> void:
 		var w := GameData.extra_le(inst, 10, 2)
 		var h := GameData.extra_le(inst, 12, 2)
 		var f := clampf(value / 120.0, 0, 1)
-		draw_rect(Rect2(inst.x, inst.y + h * (1 - f), w, h * f), GameData.colorref(GameData.extra_le(inst, 0, 4)))
+		var col := GameData.colorref(GameData.extra_le(inst, 0, 4))
+		if king: col = SOUL if name == "soul power" else Color(GOLD, 0.75)
+		draw_rect(Rect2(inst.x, inst.y + h * (1 - f), w, h * f), col)
 	bar.call("soul power", game.soul)
 	bar.call("power needed", cost)
 	var spell_name = _text_named("Dragon")
-	if spell_name: _knp_text(spell_name[0], spell_name[1], game.spell - 1, 0x0000ff if ready else 0x008000)   # COLORREF: red / green
+	if spell_name and king:
+		var ps: Array = spell_name[0].text.paragraphs
+		var said := String(ps[clampi(game.spell - 1, 0, ps.size() - 1)].text).strip_edges()
+		_label(said, 749, 543, 17, SOUL_LIGHT if ready else Color("#8a8478"), HORIZONTAL_ALIGNMENT_CENTER, true)
+	elif spell_name: _knp_text(spell_name[0], spell_name[1], game.spell - 1, 0x0000ff if ready else 0x008000)   # COLORREF: red / green
 	var score_label = _text_named("S C O R E")
-	if score_label: _knp_text(score_label[0], score_label[1], 0)
 	var score = game.defs.get("Score 1")
 	var si = _placed("Score 1")
+	if king and si:
+		_label("S C O R E", 749, 572, 12, GOLD, HORIZONTAL_ALIGNMENT_CENTER, true)
+		_label(str(game.score), 749, 592, 20, GOLD_LIGHT, HORIZONTAL_ALIGNMENT_CENTER, true)
+		score = null
+	elif score_label: _knp_text(score_label[0], score_label[1], 0)
 	if score and si:
 		_digits(score.score.digits, game.score, si.x, si.y)
 	var f1 = _text_named("F1 for Help")     # only level 1 has it
@@ -483,7 +518,7 @@ func _draw_help() -> void:
 		["1 2 3", "sword, mace (found on level 3), axe (found on level 5)"],
 		["Space", "choose a spell"],
 		["W", "cast it, if your pentagram holds enough souls"],
-		["P / Esc", "pause      M  sound      F1  this help"],
+		["P / Esc", "pause      M  sound      F1  this help      V  the look"],
 		["", ""],
 		["Souls", "drift up from the slain; touch them to fill the pentagram"],
 		["Spells", "Dragon 1 · Lightning 11 · Apocalypse 40 · Gate 90 souls"],
@@ -496,6 +531,78 @@ func _draw_help() -> void:
 		_label(lines[i][0], 200, 140 + i * 30, 17, Color("#ffd040"), HORIZONTAL_ALIGNMENT_RIGHT, true)
 		_label(lines[i][1], 220, 140 + i * 30, 17, Color("#e0e0e0"))
 	_label("F1 to close", 400, 540, 14, Color("#888"), HORIZONTAL_ALIGNMENT_CENTER)
+
+
+# --- the skeleton king's panel and logo ---
+
+# The HUD's panel, drawn over the level's own: black and gold, a plinth under the shield and the
+# skull, a framed track for the soul bars with marks at what each spell costs, a plinth under the
+# spell, its name, and the score. Everything on it stays where the original put it.
+func _draw_panel() -> void:
+	draw_rect(Rect2(690, 0, 110, 600), INK)              # from where the original's score box starts
+	draw_rect(Rect2(690, 0, 2, 600), GOLD_DARK)
+	draw_rect(Rect2(692, 0, 1, 600), GOLD)
+	_plinth(Vector2(748, 213), Vector2(40, 11))
+	_framed(Rect2(704, 290, 91, 230))
+	draw_rect(Rect2(731, 308, 37, 111), GOLD_DARK)
+	draw_rect(Rect2(733, 310, 33, 107), Color("#08080c"))
+	for spell in Mortuum.SPELLS:
+		if spell == null or spell.cost < 2: continue
+		var y: float = 311 + 105 * (1 - spell.cost / 120.0)
+		draw_line(Vector2(729, y), Vector2(770, y), GOLD_DARK, 1)
+	_plinth(Vector2(750, 499), Vector2(38, 13))
+	draw_rect(Rect2(693, 524, 107, 26), STONE)
+	for y in [524, 549]: draw_rect(Rect2(693, y, 107, 1), GOLD_DARK)
+	_framed(Rect2(704, 554, 91, 43))
+
+
+func _framed(r: Rect2) -> void:
+	draw_rect(r, STONE)
+	draw_rect(r, GOLD_DARK, false, 2)
+	draw_rect(r.grow(-3), Color(GOLD, 0.6), false, 1)
+	for c in [r.position, Vector2(r.end.x, r.position.y), r.end, Vector2(r.position.x, r.end.y)]:
+		draw_rect(Rect2(c - Vector2(2, 2), Vector2(4, 4)), GOLD)
+
+
+func _plinth(at: Vector2, r: Vector2) -> void:
+	var rim := PackedVector2Array()
+	var top := PackedVector2Array()
+	for i in 32:
+		var t := i * TAU / 32
+		rim.append(at + Vector2(cos(t) * r.x, sin(t) * r.y))
+		top.append(at + Vector2(cos(t) * (r.x - 2), sin(t) * (r.y - 2) - 1))
+	draw_colored_polygon(rim, GOLD_DARK)
+	draw_colored_polygon(top, STONE)
+
+
+# MORTUUM in gold on a dark plaque under a crown. The original's logo changes colour; here the
+# same moments show: the pointer over it or the odd flash make it glow pale, and its slow cycle
+# through grey and red brightens and dims the gold.
+func _draw_logo() -> void:
+	var plaque := Rect2(150, 44, 500, 128)
+	draw_rect(plaque, Color(INK, 0.92))
+	draw_rect(plaque, GOLD_DARK, false, 3)
+	draw_rect(plaque.grow(-6), Color(GOLD, 0.5), false, 1)
+	for c in [plaque.position, Vector2(plaque.end.x, plaque.position.y), plaque.end, Vector2(plaque.position.x, plaque.end.y)]:
+		draw_rect(Rect2(c - Vector2(4, 4), Vector2(8, 8)), GOLD)
+	var glow: bool = game.logo_color in [0x00ff00, 0xff00ff]
+	var bright: float = {0x808080: 0.82, 0x000080: 0.82, 0xc0c0c0: 1.12, 0x0000ff: 1.22}.get(game.logo_color, 1.0)
+	var face := Color(GOLD.r * bright, GOLD.g * bright, GOLD.b * bright)
+	# the crown over the middle
+	var cx := 400.0
+	var crown := PackedVector2Array([Vector2(cx - 30, 82), Vector2(cx - 34, 56), Vector2(cx - 17, 70), Vector2(cx, 48),
+		Vector2(cx + 17, 70), Vector2(cx + 34, 56), Vector2(cx + 30, 82)])
+	var shade := PackedVector2Array()
+	for p in crown: shade.append(p + Vector2(2, 2))
+	draw_colored_polygon(shade, Color.BLACK)
+	draw_colored_polygon(crown, face)
+	draw_circle(Vector2(cx, 74), 3.5, SOUL_LIGHT if glow else GOLD_LIGHT)
+	var font := _font("Times New Roman", true)
+	var size := 74
+	var at := Vector2(cx - 1000, 156)
+	draw_string_outline(font, at + Vector2(3, 3), "MORTUUM", HORIZONTAL_ALIGNMENT_CENTER, 2000, size, 8, Color.BLACK)
+	draw_string_outline(font, at, "MORTUUM", HORIZONTAL_ALIGNMENT_CENTER, 2000, size, 6, SOUL if glow else GOLD_DARK)
+	draw_string(font, at, "MORTUUM", HORIZONTAL_ALIGNMENT_CENTER, 2000, size, SOUL_LIGHT if glow else face)
 
 
 # --- text ---

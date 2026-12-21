@@ -4,6 +4,7 @@ class_name Models
 extends RefCounted
 
 static var _mats := {}
+static var king := true             # the skeleton king of our concept art in the snow, or the 1995 crypt's red-hooded skull
 
 
 static func mat(color: Color, glow := 0.0, rough := 0.8, metal := 0.0) -> StandardMaterial3D:
@@ -63,7 +64,12 @@ static func weapon(kind: int) -> Array:
 	var wood := mat(Color("#5a3818"), 0, 0.9)
 	var gold := mat(Color("#c8a040"), 0, 0.4, 0.6)
 	match kind:
-		1:   # sword: a rapier, long, thin, thrusts well, with a swept hilt
+		1 when not king:   # sword: long, thin, thrusts well
+			part(root, box(0.07, 0.025, 1.35), steel, Vector3(0, 0, -0.8))
+			part(root, box(0.32, 0.05, 0.06), gold, Vector3(0, 0, -0.1))
+			part(root, cyl(0.03, 0.03, 0.22), mat(Color("#2040c0")), Vector3(0, 0, 0.02), Vector3(PI / 2, 0, 0))
+			return [root, 1.5]
+		1:   # the king's sword: a rapier, as long, with a swept hilt
 			part(root, box(0.04, 0.018, 1.3), steel, Vector3(0, 0, -0.8))
 			part(root, cyl(0.0, 0.02, 0.12, 4), steel, Vector3(0, 0, -1.51), Vector3(-PI / 2, 0, 0))
 			part(root, cyl(0.012, 0.012, 0.36, 6), steel, Vector3(0, 0, -0.13), Vector3(0, 0, PI / 2))      # quillons

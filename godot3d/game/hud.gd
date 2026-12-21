@@ -390,7 +390,7 @@ const HELP := [
 	[["1", "2", "3", "Wheel"], "sword, mace (found on level 3), axe (found on level 5)"],
 	[["Space", "Shift"], "jump (over bolts) / dash (through them)"],
 	[["Q", "E"], "choose a spell / cast it (hold for Dragon fire)"],
-	[["Esc", "M", "F1"], "pause · sound · this help"],
+	[["Esc", "M", "F1", "V"], "pause · sound · this help · the look (king / 1995)"],
 	"THE MORTUUM",
 	["<soul> Souls", "drift up from the slain; touch them to charge your magic"],
 	["<dragon> Spells", "Dragon 1 · Lightning 11 · Apocalypse 40 · Gate 90 souls"],

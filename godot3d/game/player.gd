@@ -70,13 +70,32 @@ func _init() -> void:
 	weapon_pivot.position = Vector3(HAND_X, BLADE_Y, -0.1)
 	add_child(weapon_pivot)
 	eyes_light = OmniLight3D.new()
-	eyes_light.light_color = Color("#d8e0ff")        # the one pale eye
-	eyes_light.light_energy = 0.4
 	eyes_light.omni_range = 4.5
-	eyes_light.position = Vector3(0, 1.9, -0.8)
 	add_child(eyes_light)
+	_light_eyes()
 	floor_snap_length = 0.3
 	collision_mask = 1 | 2          # walls and enemies
+
+
+# The red eyes' glow, or the king's one pale eye.
+func _light_eyes() -> void:
+	eyes_light.light_color = Color("#d8e0ff") if Models.king else Color("#ff3020")
+	eyes_light.light_energy = 0.4 if Models.king else 1.2
+	eyes_light.position = Vector3(0, 1.9, -0.8) if Models.king else Vector3(0, 1.5, -0.4)
+
+
+# Rebuild the body, the weapon and the eyes' light in the look now chosen.
+func restyle() -> void:
+	var shown := model.head.visible
+	model.queue_free()
+	model = SkullRig.new()
+	model.player = self
+	add_child(model)
+	model.head.visible = shown
+	var kind := weapon_kind
+	weapon_kind = -1
+	set_weapon(kind)
+	_light_eyes()
 
 
 func set_weapon(kind: int) -> void:
